@@ -45,7 +45,7 @@ export function AccountDropdown({
       <PopoverContent
         align="end"
         sideOffset={8}
-        className="w-60 bg-white border border-border rounded-lg shadow-md z-50 overflow-hidden origin-top-right transition-all duration-200"
+        className="w-[calc(100vw-32px)] max-w-xs sm:w-60 bg-white border border-border rounded-xl shadow-md z-50 overflow-hidden origin-top-right transition-all duration-200"
       >
         {/* Account header */}
         <div className="flex items-center gap-3 px-4 py-4 border-b border-border">

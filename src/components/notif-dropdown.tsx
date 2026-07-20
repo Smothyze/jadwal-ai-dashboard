@@ -92,7 +92,7 @@ export function NotifDropdown({
       <PopoverContent
         align="end"
         sideOffset={8}
-        className="w-96 bg-white border border-border rounded-lg shadow-md z-50 flex flex-col overflow-hidden origin-top-right transition-all duration-200"
+        className="w-[calc(100vw-32px)] max-w-sm sm:w-96 bg-white border border-border rounded-xl shadow-md z-50 flex flex-col overflow-hidden origin-top-right transition-all duration-200"
         style={{ maxHeight: 480 }}
       >
         {/* Panel header */}
