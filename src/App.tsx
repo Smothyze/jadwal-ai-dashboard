@@ -3,6 +3,10 @@ import {
   BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer,
   LineChart, Line, CartesianGrid,
 } from 'recharts'
+import { Badge } from '@/components/shared/badge'
+import { NotifDropdown } from '@/components/notif-dropdown'
+import { AccountDropdown } from '@/components/account-dropdown'
+import { NOTIF_INIT } from '@/components/notif-dropdown'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -34,8 +38,8 @@ const C = {
 
 // ─── Data ────────────────────────────────────────────────────────────────────
 
-const STORE_NAME = 'Kopi Nusantara'
-const OWNER_NAME = 'Budi Santoso'
+export const STORE_NAME = 'Kopi Nusantara'
+export const OWNER_NAME = 'Budi Santoso'
 const TODAY      = 'Selasa, 15 Juli 2025'
 const WA_BOT     = 'https://wa.me/6281234567890'
 
@@ -163,26 +167,6 @@ function Avatar({ ini, size = 32, idx = 0 }: { ini: string; size?: number; idx?:
     >
       {ini}
     </div>
-  )
-}
-
-function Badge({
-  variant = 'neutral', children,
-}: {
-  variant?: 'success' | 'danger' | 'warning' | 'neutral' | 'info'
-  children: React.ReactNode
-}) {
-  const map = {
-    success: 'bg-[#DCFCE7] text-[#16A34A]',
-    danger:  'bg-[#FEE2E2] text-[#DC2626]',
-    warning: 'bg-[#FEF9C3] text-[#CA8A04]',
-    info:    'bg-[#DBEAFE] text-[#1D4ED8]',
-    neutral: 'bg-[#F3F4F6] text-[#374151]',
-  }
-  return (
-    <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold leading-5 ${map[variant]}`}>
-      {children}
-    </span>
   )
 }
 
@@ -996,7 +980,10 @@ function NavDropdown({ page, pending, onSelect }: { page: Page; pending: number;
 
 export default function App() {
   const [page, setPage] = useState<Page>('overview')
+  const [notifOpen, setNotifOpen] = useState(false)
+  const [accountOpen, setAccountOpen] = useState(false)
   const pending = approvalLog.filter(a => a.status === 'pending').length
+  const unreadCount = NOTIF_INIT.filter(n => !n.dibaca).length
 
   return (
     <div className="min-h-screen bg-[#F9FAFB] flex flex-col font-sans">
@@ -1022,17 +1009,21 @@ export default function App() {
 
           {/* Right: bell + owner */}
           <div className="flex items-center justify-end gap-3">
-            <button className="relative w-8 h-8 flex items-center justify-center rounded-md hover:bg-[#F3F4F6] transition-colors cursor-pointer">
-              <Icon d={I.bell} size={16} stroke={C.textSub} />
-              {pending > 0 && <span className="absolute top-1 right-1 w-1.5 h-1.5 bg-[#F59E0B] rounded-full" />}
-            </button>
+            <NotifDropdown open={notifOpen} onClose={() => { setNotifOpen(false); setAccountOpen(false); }}>
+              <button className="relative w-8 h-8 flex items-center justify-center rounded-md hover:bg-[#F3F4F6] transition-colors cursor-pointer">
+                <Icon d={I.bell} size={16} stroke={C.textSub} />
+                {unreadCount > 0 && <span className="absolute top-1 right-1 w-1.5 h-1.5 bg-[#F59E0B] rounded-full" />}
+              </button>
+            </NotifDropdown>
             <div className="hidden sm:block text-right">
               <p className="text-xs font-semibold text-[#111827] leading-tight">{OWNER_NAME}</p>
               <p className="text-[10px] text-[#9CA3AF]">{STORE_NAME}</p>
             </div>
-            <div className="w-8 h-8 bg-[#F97316] rounded-full flex items-center justify-center text-white text-[10px] font-bold shrink-0">
-              BS
-            </div>
+            <AccountDropdown open={accountOpen} onClose={() => { setNotifOpen(false); setAccountOpen(false); }} goTo={setPage}>
+              <div className="w-8 h-8 bg-[#F97316] rounded-full flex items-center justify-center text-white text-[10px] font-bold shrink-0 cursor-pointer">
+                BS
+              </div>
+            </AccountDropdown>
           </div>
 
         </div>
