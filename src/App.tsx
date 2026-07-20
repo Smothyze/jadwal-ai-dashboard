@@ -37,7 +37,7 @@ const C = {
 
 export const STORE_NAME = 'Kopi Nusantara'
 export const OWNER_NAME = 'Budi Santoso'
-const TODAY      = 'Selasa, 15 Juli 2025'
+const TODAY      = 'Selasa, 15 Juli 1945'
 const WA_BOT     = 'https://wa.me/6281234567890'
 
 const karyawanData = [
