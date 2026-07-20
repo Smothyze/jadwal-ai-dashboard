@@ -4,9 +4,6 @@ import {
   LineChart, Line, CartesianGrid,
 } from 'recharts'
 import { Badge } from '@/components/shared/badge'
-import { NotifDropdown } from '@/components/notif-dropdown'
-import { AccountDropdown } from '@/components/account-dropdown'
-import { NOTIF_INIT } from '@/components/notif-dropdown'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -109,7 +106,7 @@ const NAV_ITEMS: { key: Page; label: string }[] = [
 
 // ─── SVG Icons (Lucide-style, 16×16 viewBox unless noted) ────────────────────
 
-function Icon({ d, size = 16, stroke = C.textSub, className = '' }: { d: string | string[]; size?: number; stroke?: string; className?: string }) {
+function Icon({ d, size = 16, stroke = C.textSub, className = '' }: { d: string | readonly string[] | readonly (readonly string[])[]; size?: number; stroke?: string; className?: string }) {
   const paths = Array.isArray(d) ? d : [d]
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={stroke} strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" className={className}>
@@ -140,6 +137,12 @@ const I = {
   arrowRight: 'M5 12h14M12 5l7 7-7 7',
   x:          'M18 6L6 18M6 6l12 12',
   minus:      'M5 12h14',
+  bellOff:    ['M8.5 16.5a5 5 0 017 0M2 8.82a15 15 0 014.17-2.65M10.66 5c4.01-.36 8.14.9 11 3.66M16.5 8.5a5 5 0 00-7 0M13.73 21a2 2 0 01-3.46 0','M13.73 21a2 2 0 01-3.46 0'],
+  logOut:     ['M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9'],
+  user:       ['M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2','M12 11a4 4 0 100-8 4 4 0 000 8z'],
+  building:   ['M3 21h18M3 10h18M5 6l7-3 7 3M4 10v11M20 10v11M8 14v3M12 14v3M16 14v3'],
+  helpCircle: ['M12 22c5.523 0 10-4.477 10-10S17.523 2 12 2 2 6.477 2 12s4.477 10 10 10z','M9.09 9a3 3 0 015.83 1c0 2-3 3-3 3M12 17h.01'],
+  refreshCw:  ['M23 4v6h-6M1 20v-6h6M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15'],
 } as const
 
 // ─── Primitives ───────────────────────────────────────────────────────────────
@@ -976,6 +979,218 @@ function NavDropdown({ page, pending, onSelect }: { page: Page; pending: number;
   )
 }
 
+// ─── Notif dropdown ───────────────────────────────────────────────────────────
+
+interface NotifItem {
+  id: number
+  pesan: string
+  waktu: string
+  dibaca: boolean
+  icon: string | string[]
+  quickAction?: boolean
+}
+
+const NOTIF_INIT: NotifItem[] = [
+  { id:1, pesan:'Sari Wulandari mengajukan cuti — 22 Juli 2025', waktu:'2 jam lalu', dibaca:false, icon:I.calendar, quickAction:true },
+  { id:2, pesan:'Jadwal minggu depan (21–27 Jul) sudah dipublikasikan', waktu:'4 jam lalu', dibaca:false, icon:I.checkCircle },
+  { id:3, pesan:'Budi Santoso & Andi Kusuma mengajukan tukar shift — Sabtu 19 Jul', waktu:'5 jam lalu', dibaca:true, icon:I.refreshCw, quickAction:true },
+  { id:4, pesan:'Reminder: 3 karyawan shift pagi besok (18 Jul)', waktu:'Kemarin', dibaca:true, icon:I.clock },
+  { id:5, pesan:'Andi Kusuma mengajukan cuti — 20 Juli 2025', waktu:'Kemarin', dibaca:true, icon:I.calendar, quickAction:true },
+]
+
+function NotifDropdown({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const [notifs, setNotifs] = useState<NotifItem[]>(NOTIF_INIT)
+  const [quickDone, setQuickDone] = useState<Record<number, 'approved'|'rejected'|null>>({})
+  const ref = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!open) return
+    const handler = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) onClose()
+    }
+    document.addEventListener('mousedown', handler)
+    return () => document.removeEventListener('mousedown', handler)
+  }, [open, onClose])
+
+  const unread = notifs.filter(n => !n.dibaca).length
+
+  function markAllRead() {
+    setNotifs(ns => ns.map(n => ({ ...n, dibaca: true })))
+  }
+
+  function handleQuick(id: number, decision: 'approved' | 'rejected') {
+    setQuickDone(q => ({ ...q, [id]: decision }))
+    setNotifs(ns => ns.map(n => n.id === id ? { ...n, dibaca: true } : n))
+  }
+
+  return (
+    <div ref={ref} className="relative">
+      <div
+        className={`absolute right-0 top-[calc(100%+8px)] w-96 bg-white border border-[#E5E7EB] rounded-lg shadow-md z-50 flex flex-col overflow-hidden transition-all duration-200 origin-top-right ${
+          open ? 'opacity-100 scale-100 translate-y-0 pointer-events-auto' : 'opacity-0 scale-95 -translate-y-1 pointer-events-none'
+        }`}
+        style={{ maxHeight: 480 }}
+      >
+        {/* Panel header */}
+        <div className="flex items-center justify-between px-4 py-3 border-b border-[#E5E7EB] shrink-0">
+          <div className="flex items-center gap-2">
+            <span className="text-sm font-semibold text-[#111827]">Notifikasi</span>
+            {unread > 0 && (
+              <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-[#F0FDF4] text-[#16A34A] text-[10px] font-bold">{unread}</span>
+            )}
+          </div>
+          {unread > 0 && (
+            <button
+              onClick={markAllRead}
+              className="text-[11px] font-semibold text-[#25D366] hover:text-[#16A34A] cursor-pointer transition-colors"
+            >
+              Tandai semua dibaca
+            </button>
+          )}
+        </div>
+
+        {/* List */}
+        {notifs.length > 0 ? (
+          <div className="overflow-y-auto flex-1">
+            {notifs.map((n, i) => {
+              const done = quickDone[n.id]
+              return (
+                <div
+                  key={n.id}
+                  className={`flex gap-3 px-4 py-3 border-b border-[#F3F4F6] last:border-0 transition-colors ${
+                    !n.dibaca ? 'bg-[#F0FDF4] hover:bg-[#E8FDF0]' : 'bg-white hover:bg-[#F9FAFB]'
+                  }`}
+                >
+                  {/* Unread dot + icon */}
+                  <div className="flex flex-col items-center gap-1.5 shrink-0 pt-0.5">
+                    <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${!n.dibaca ? 'bg-[#25D366]' : 'bg-transparent'}`} />
+                    <div className="w-7 h-7 rounded-md bg-[#F3F4F6] flex items-center justify-center">
+                      <Icon d={n.icon} size={14} stroke={!n.dibaca ? C.brandDark : C.textSub} />
+                    </div>
+                  </div>
+
+                  <div className="flex-1 min-w-0">
+                    <p className={`text-sm leading-snug ${n.dibaca ? 'text-[#6B7280]' : 'text-[#111827]'}`}>{n.pesan}</p>
+                    <p className="text-[11px] text-[#9CA3AF] mt-1">{n.waktu}</p>
+
+                    {/* Quick action buttons */}
+                    {n.quickAction && !done && (
+                      <div className="flex gap-2 mt-2">
+                        <button
+                          onClick={() => handleQuick(n.id, 'approved')}
+                          className="text-[11px] font-semibold px-3 py-1.5 bg-[#25D366] text-white rounded-md hover:bg-[#16A34A] cursor-pointer transition-colors"
+                        >
+                          Setujui
+                        </button>
+                        <button
+                          onClick={() => handleQuick(n.id, 'rejected')}
+                          className="text-[11px] font-semibold px-3 py-1.5 border border-[#E5E7EB] text-[#374151] rounded-md hover:bg-[#F9FAFB] cursor-pointer transition-colors"
+                        >
+                          Tolak
+                        </button>
+                      </div>
+                    )}
+                    {n.quickAction && done && (
+                      <div className="mt-2">
+                        <Badge variant={done === 'approved' ? 'success' : 'danger'}>
+                          {done === 'approved' ? <><Icon d={I.check} size={10} stroke="#16A34A" /> Disetujui</> : <><Icon d={I.x} size={10} stroke="#DC2626" /> Ditolak</>}
+                        </Badge>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        ) : (
+          /* Empty state */
+          <div className="flex flex-col items-center justify-center py-10 px-4">
+            <div className="w-12 h-12 flex items-center justify-center mb-3">
+              <Icon d={I.bellOff} size={40} stroke="#D1D5DB" />
+            </div>
+            <p className="text-sm text-[#9CA3AF] text-center">Belum ada notifikasi baru</p>
+          </div>
+        )}
+
+        {/* Footer */}
+        {notifs.length > 0 && (
+          <div className="border-t border-[#E5E7EB] shrink-0">
+            <button className="w-full py-3 text-[12px] font-semibold text-[#25D366] hover:text-[#16A34A] hover:bg-[#F9FAFB] transition-colors cursor-pointer">
+              Lihat semua notifikasi
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+// ─── Account dropdown ─────────────────────────────────────────────────────────
+
+function AccountDropdown({ open, onClose, goTo }: { open: boolean; onClose: () => void; goTo: (p: Page) => void }) {
+  const ref = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!open) return
+    const handler = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) onClose()
+    }
+    document.addEventListener('mousedown', handler)
+    return () => document.removeEventListener('mousedown', handler)
+  }, [open, onClose])
+
+  const menuItems: { icon: string | string[]; label: string; action?: () => void }[] = [
+    { icon: I.user,       label: 'Profil Saya' },
+    { icon: I.building,   label: 'Pengaturan Toko' },
+    { icon: I.users,      label: 'Kelola Karyawan', action: () => { goTo('karyawan'); onClose() } },
+    { icon: I.helpCircle, label: 'Bantuan' },
+  ]
+
+  return (
+    <div ref={ref} className="relative">
+      <div
+        className={`absolute right-0 top-[calc(100%+8px)] w-60 bg-white border border-[#E5E7EB] rounded-lg shadow-md z-50 overflow-hidden transition-all duration-200 origin-top-right ${
+          open ? 'opacity-100 scale-100 translate-y-0 pointer-events-auto' : 'opacity-0 scale-95 -translate-y-1 pointer-events-none'
+        }`}
+      >
+        {/* Account header */}
+        <div className="flex items-center gap-3 px-4 py-4 border-b border-[#E5E7EB]">
+          <div className="w-12 h-12 bg-[#F97316] rounded-full flex items-center justify-center text-white text-sm font-bold shrink-0">
+            BS
+          </div>
+          <div className="min-w-0">
+            <p className="text-sm font-semibold text-[#111827] leading-tight">{OWNER_NAME}</p>
+            <p className="text-[11px] text-[#9CA3AF] mt-0.5">{STORE_NAME}</p>
+          </div>
+        </div>
+
+        {/* Menu list */}
+        <div className="p-1.5">
+          {menuItems.map(({ icon, label, action }) => (
+            <button
+              key={label}
+              onClick={action ?? onClose}
+              className="w-full flex items-center gap-2.5 px-3 py-2 rounded-md text-sm font-medium text-[#374151] hover:bg-[#F9FAFB] cursor-pointer transition-colors text-left min-h-[36px]"
+            >
+              <Icon d={icon} size={16} stroke={C.textSub} />
+              {label}
+            </button>
+          ))}
+
+          {/* Separator */}
+          <div className="my-1.5 border-t border-[#E5E7EB]" />
+
+          {/* Logout — red */}
+          <button className="w-full flex items-center gap-2.5 px-3 py-2 rounded-md text-sm font-medium text-[#DC2626] hover:bg-[#FEF2F2] cursor-pointer transition-colors text-left min-h-[36px]">
+            <Icon d={I.logOut} size={16} stroke="#DC2626" />
+            Keluar
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 // ─── Root ─────────────────────────────────────────────────────────────────────
 
 export default function App() {
@@ -1009,21 +1224,23 @@ export default function App() {
 
           {/* Right: bell + owner */}
           <div className="flex items-center justify-end gap-3">
-            <NotifDropdown open={notifOpen} onClose={() => { setNotifOpen(false); setAccountOpen(false); }}>
-              <button className="relative w-8 h-8 flex items-center justify-center rounded-md hover:bg-[#F3F4F6] transition-colors cursor-pointer">
+            <div className="relative">
+              <button onClick={() => { setNotifOpen(!notifOpen); setAccountOpen(false); }} className="relative w-8 h-8 flex items-center justify-center rounded-md hover:bg-[#F3F4F6] transition-colors cursor-pointer">
                 <Icon d={I.bell} size={16} stroke={C.textSub} />
                 {unreadCount > 0 && <span className="absolute top-1 right-1 w-1.5 h-1.5 bg-[#F59E0B] rounded-full" />}
               </button>
-            </NotifDropdown>
+              <NotifDropdown open={notifOpen} onClose={() => { setNotifOpen(false); setAccountOpen(false); }} />
+            </div>
             <div className="hidden sm:block text-right">
               <p className="text-xs font-semibold text-[#111827] leading-tight">{OWNER_NAME}</p>
               <p className="text-[10px] text-[#9CA3AF]">{STORE_NAME}</p>
             </div>
-            <AccountDropdown open={accountOpen} onClose={() => { setNotifOpen(false); setAccountOpen(false); }} goTo={setPage}>
-              <div className="w-8 h-8 bg-[#F97316] rounded-full flex items-center justify-center text-white text-[10px] font-bold shrink-0 cursor-pointer">
+            <div className="relative">
+              <div onClick={() => { setAccountOpen(!accountOpen); setNotifOpen(false); }} className="w-8 h-8 bg-[#F97316] rounded-full flex items-center justify-center text-white text-[10px] font-bold shrink-0 cursor-pointer">
                 BS
               </div>
-            </AccountDropdown>
+              <AccountDropdown open={accountOpen} onClose={() => { setNotifOpen(false); setAccountOpen(false); }} goTo={setPage} />
+            </div>
           </div>
 
         </div>
