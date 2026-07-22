@@ -1,6 +1,6 @@
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover'
 import { User, Building, Users, HelpCircle, LogOut } from 'lucide-react'
-import { OWNER_NAME, STORE_NAME } from '@/App'
+import { OWNER_NAME, STORE_NAME } from '@/data/constants'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 

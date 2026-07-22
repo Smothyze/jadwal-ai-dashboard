@@ -1,0 +1,147 @@
+// ─── Prisma Schema ─────────────────────────────────────────────────────────────
+// Jadwal.ai — PRD Section 6.1 Data Model
+// All 🟡 default values are configurable per business, NOT hardcoded permanently.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─── Business (Tenant) ─────────────────────────────────────────────────────────
+
+model Business {
+  id               String   @id @default(cuid())
+  name             String
+  timezone         String   @default("Asia/Jakarta")
+  maxHoursPerDay   Int      @default(8)   // 🟡 configurable per business
+  minStaffPerShift Int      @default(2)   // 🟡 configurable per business
+  reminderHours    Int      @default(24)  // 🟡 hours before auto-reminder to owner
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  owners        Owner[]
+  employees     Employee[]
+  shifts        Shift[]
+  leaveRequests LeaveRequest[]
+  swapRequests  ShiftSwapRequest[]
+}
+
+// ─── Owner ─────────────────────────────────────────────────────────────────────
+
+model Owner {
+  id         String   @id @default(cuid())
+  name       String   @default("")
+  whatsappNo String   @unique
+  businessId String
+  business   Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  createdAt  DateTime @default(now())
+
+  @@index([businessId])
+}
+
+// ─── Employee ──────────────────────────────────────────────────────────────────
+
+model Employee {
+  id         String   @id @default(cuid())
+  name       String
+  whatsappNo String   @unique
+  role       String?
+  rate       Int      @default(0) // hourly rate in IDR — P1 labor cost
+  isActive   Boolean  @default(true)
+  businessId String
+  business   Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  shifts           Shift[]
+  leaveRequests    LeaveRequest[]
+  swapRequestsFrom ShiftSwapRequest[] @relation("RequestingEmployee")
+  swapRequestsTo   ShiftSwapRequest[] @relation("TargetEmployee")
+
+  @@index([businessId])
+  @@index([whatsappNo])
+}
+
+// ─── Shift ─────────────────────────────────────────────────────────────────────
+
+model Shift {
+  id         String      @id @default(cuid())
+  date       DateTime
+  startTime  String      // format "HH:mm"
+  endTime    String      // format "HH:mm"
+  status     ShiftStatus @default(DRAFT)
+  employeeId String
+  employee   Employee    @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  businessId String
+  business   Business    @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt
+
+  @@index([businessId, date])
+  @@index([employeeId, date])
+}
+
+enum ShiftStatus {
+  DRAFT
+  PUBLISHED
+}
+
+// ─── Leave Request ─────────────────────────────────────────────────────────────
+
+model LeaveRequest {
+  id         String        @id @default(cuid())
+  date       DateTime
+  reason     String
+  status     RequestStatus @default(PENDING)
+  employeeId String
+  employee   Employee      @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  businessId String
+  business   Business      @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  createdAt  DateTime      @default(now())
+  decidedAt  DateTime?
+  decidedBy  String?       // audit: who approved/rejected
+
+  @@index([businessId, status])
+  @@index([employeeId])
+}
+
+// ─── Shift Swap Request ────────────────────────────────────────────────────────
+
+model ShiftSwapRequest {
+  id                   String        @id @default(cuid())
+  shiftId              String
+  status               RequestStatus @default(PENDING)
+  requestingEmployeeId String
+  requestingEmployee   Employee      @relation("RequestingEmployee", fields: [requestingEmployeeId], references: [id], onDelete: Cascade)
+  targetEmployeeId     String
+  targetEmployee       Employee      @relation("TargetEmployee", fields: [targetEmployeeId], references: [id], onDelete: Cascade)
+  businessId           String
+  business             Business      @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  createdAt            DateTime      @default(now())
+  decidedAt            DateTime?
+  decidedBy            String?       // audit: who approved/rejected
+
+  @@index([businessId, status])
+  @@index([requestingEmployeeId])
+  @@index([targetEmployeeId])
+}
+
+enum RequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+// ─── Message Dedup (Idempotency) ───────────────────────────────────────────────
+// PRD Section 12: webhook handler must be idempotent using Meta message ID
+
+model ProcessedMessage {
+  id         String   @id // Meta message ID
+  receivedAt DateTime @default(now())
+
+  @@index([receivedAt])
+}
