@@ -4,13 +4,16 @@ import {
   LineChart, Line, CartesianGrid,
 } from 'recharts'
 import { Badge } from '@/components/shared/badge'
-
-// ─── Types ────────────────────────────────────────────────────────────────────
-
-type Page = 'overview' | 'jadwal' | 'karyawan' | 'laporan' | 'approval'
-type ApprovalStatus = 'approved' | 'rejected' | 'pending'
-type ShiftType = 'pagi' | 'sore' | 'malam'
-type SortDir = 'asc' | 'desc'
+import { 
+  useJadwalState, 
+  Page, 
+  ShiftType, 
+  ApprovalStatus, 
+  Karyawan, 
+  ApprovalItem, 
+  RoleType 
+} from '@/lib/state'
+import { WhatsAppSimulator } from '@/components/whatsapp-simulator'
 
 // ─── Design tokens ────────────────────────────────────────────────────────────
 
@@ -33,78 +36,21 @@ const C = {
   blueText:     '#1D4ED8',
 } as const
 
-// ─── Data ────────────────────────────────────────────────────────────────────
+// ─── Constants ───────────────────────────────────────────────────────────────
 
 export const STORE_NAME = 'Kopi Nusantara'
 export const OWNER_NAME = 'Budi Santoso'
 const TODAY      = 'Selasa, 15 Juli 1945'
-const WA_BOT     = 'https://wa.me/6281234567890'
-
-const karyawanData = [
-  { id:1, nama:'Rina Kusuma',    ini:'RK', role:'Barista', jamMinggu:40, rate:15000, status:'aktif' as const, telat:0, bergabung:'Jan 2023' },
-  { id:2, nama:'Dian Pratiwi',   ini:'DP', role:'Kasir',   jamMinggu:48, rate:14000, status:'aktif' as const, telat:2, bergabung:'Mar 2023' },
-  { id:3, nama:'Agus Setiawan',  ini:'AS', role:'Barista', jamMinggu:40, rate:15000, status:'aktif' as const, telat:1, bergabung:'Jun 2022' },
-  { id:4, nama:'Sari Wulandari', ini:'SW', role:'Pelayan', jamMinggu:0,  rate:13000, status:'cuti'  as const, telat:0, bergabung:'Sep 2023' },
-  { id:5, nama:'Benny Hasan',    ini:'BH', role:'Dapur',   jamMinggu:48, rate:14000, status:'aktif' as const, telat:3, bergabung:'Feb 2022' },
-  { id:6, nama:'Fitri Amalia',   ini:'FA', role:'Kasir',   jamMinggu:40, rate:14000, status:'aktif' as const, telat:0, bergabung:'Apr 2024' },
-  { id:7, nama:'Rudi Hartanto',  ini:'RH', role:'Pelayan', jamMinggu:32, rate:13000, status:'aktif' as const, telat:1, bergabung:'Nov 2023' },
-  { id:8, nama:'Maya Indah',     ini:'MI', role:'Barista', jamMinggu:40, rate:15000, status:'aktif' as const, telat:0, bergabung:'Aug 2024' },
-]
-
-const laborHarian = [
-  { hari:'Sen', mingguIni:420000, mingguLalu:380000 },
-  { hari:'Sel', mingguIni:390000, mingguLalu:410000 },
-  { hari:'Rab', mingguIni:450000, mingguLalu:420000 },
-  { hari:'Kam', mingguIni:410000, mingguLalu:390000 },
-  { hari:'Jum', mingguIni:480000, mingguLalu:460000 },
-  { hari:'Sab', mingguIni:560000, mingguLalu:500000 },
-  { hari:'Min', mingguIni:530000, mingguLalu:480000 },
-]
-
-const laborMingguan = [
-  { x:'M−7', v:2600000 }, { x:'M−6', v:2750000 }, { x:'M−5', v:2480000 },
-  { x:'M−4', v:2900000 }, { x:'M−3', v:2650000 }, { x:'M−2', v:2820000 },
-  { x:'M−1', v:3100000 }, { x:'Ini',  v:3240000 },
-]
-
-const aktivitas = [
-  { id:1, pesan:'Rina Kusuma mengajukan tukar shift dengan Agus — Rabu 16 Jul', waktu:'2 jam lalu', type:'request' as const },
-  { id:2, pesan:'Jadwal minggu depan (21–27 Jul) sudah dipublikasikan',          waktu:'4 jam lalu', type:'info'    as const },
-  { id:3, pesan:'Sari Wulandari mengajukan cuti — 20–22 Juli 2025',              waktu:'5 jam lalu', type:'request' as const },
-  { id:4, pesan:'Konflik jadwal terdeteksi: Kamis 17 Jul shift pagi kosong',     waktu:'Kemarin',    type:'warning' as const },
-  { id:5, pesan:'Benny Hasan konfirmasi shift Sabtu via WhatsApp',               waktu:'Kemarin',    type:'info'    as const },
-]
-
-const jadwalData: Record<string, Record<ShiftType, { nama:string; ini:string; konflik?:boolean; catatan?:string }[]>> = {
-  Sen: { pagi:[{nama:'Rina Kusuma',ini:'RK'},{nama:'Fitri Amalia',ini:'FA'}], sore:[{nama:'Dian Pratiwi',ini:'DP'},{nama:'Rudi Hartanto',ini:'RH'}], malam:[{nama:'Benny Hasan',ini:'BH'}] },
-  Sel: { pagi:[{nama:'Agus Setiawan',ini:'AS'},{nama:'Maya Indah',ini:'MI'}], sore:[{nama:'Dian Pratiwi',ini:'DP'},{nama:'Fitri Amalia',ini:'FA',konflik:true,catatan:'Overlap dengan shift Rina'}], malam:[{nama:'Benny Hasan',ini:'BH'}] },
-  Rab: { pagi:[{nama:'Rina Kusuma',ini:'RK'}], sore:[{nama:'Agus Setiawan',ini:'AS'},{nama:'Rudi Hartanto',ini:'RH'}], malam:[] },
-  Kam: { pagi:[], sore:[{nama:'Dian Pratiwi',ini:'DP'},{nama:'Maya Indah',ini:'MI'}], malam:[{nama:'Benny Hasan',ini:'BH',konflik:true,catatan:'Jadwal bentrok — perlu pengganti shift pagi'}] },
-  Jum: { pagi:[{nama:'Rina Kusuma',ini:'RK'},{nama:'Agus Setiawan',ini:'AS'}], sore:[{nama:'Fitri Amalia',ini:'FA'},{nama:'Rudi Hartanto',ini:'RH'}], malam:[{nama:'Benny Hasan',ini:'BH'}] },
-  Sab: { pagi:[{nama:'Maya Indah',ini:'MI'},{nama:'Agus Setiawan',ini:'AS'}], sore:[{nama:'Dian Pratiwi',ini:'DP'},{nama:'Rudi Hartanto',ini:'RH'}], malam:[] },
-  Min: { pagi:[{nama:'Maya Indah',ini:'MI'}], sore:[{nama:'Fitri Amalia',ini:'FA'},{nama:'Dian Pratiwi',ini:'DP'}], malam:[{nama:'Benny Hasan',ini:'BH'}] },
-}
-
-const approvalLog = [
-  { id:1, tgl:'15 Jul 2025', nama:'Rina Kusuma',    ini:'RK', jenis:'Tukar Shift',   status:'pending'  as ApprovalStatus, diproses:'—',      waktu:'—' },
-  { id:2, tgl:'15 Jul 2025', nama:'Sari Wulandari', ini:'SW', jenis:'Cuti Tahunan',  status:'pending'  as ApprovalStatus, diproses:'—',      waktu:'—' },
-  { id:3, tgl:'14 Jul 2025', nama:'Dian Pratiwi',   ini:'DP', jenis:'Izin Sakit',    status:'approved' as ApprovalStatus, diproses:'Owner',  waktu:'14 Jul, 14:20' },
-  { id:4, tgl:'13 Jul 2025', nama:'Benny Hasan',    ini:'BH', jenis:'Lembur',        status:'rejected' as ApprovalStatus, diproses:'Owner',  waktu:'13 Jul, 19:05' },
-  { id:5, tgl:'12 Jul 2025', nama:'Agus Setiawan',  ini:'AS', jenis:'Izin Keluarga', status:'approved' as ApprovalStatus, diproses:'Owner',  waktu:'12 Jul, 09:30' },
-  { id:6, tgl:'10 Jul 2025', nama:'Fitri Amalia',   ini:'FA', jenis:'Tukar Shift',   status:'approved' as ApprovalStatus, diproses:'Owner',  waktu:'11 Jul, 08:10' },
-  { id:7, tgl:'08 Jul 2025', nama:'Rudi Hartanto',  ini:'RH', jenis:'Cuti Tahunan',  status:'rejected' as ApprovalStatus, diproses:'Owner',  waktu:'09 Jul, 11:45' },
-  { id:8, tgl:'05 Jul 2025', nama:'Maya Indah',     ini:'MI', jenis:'Izin Sakit',    status:'approved' as ApprovalStatus, diproses:'Auto',   waktu:'05 Jul, 07:00' },
-]
 
 const NAV_ITEMS: { key: Page; label: string }[] = [
   { key:'overview',  label:'Overview' },
   { key:'jadwal',    label:'Jadwal' },
   { key:'karyawan',  label:'Karyawan' },
-  { key:'laporan',   label:'Laporan Labor Cost' },
+  { key:'laporan',   label:'Laporan & Payroll' },
   { key:'approval',  label:'Riwayat Approval' },
 ]
 
-// ─── SVG Icons (Lucide-style, 16×16 viewBox unless noted) ────────────────────
+// ─── SVG Icons ────────────────────────────────────────────────────────────────
 
 function Icon({ d, size = 16, stroke = C.textSub, className = '' }: { d: string | readonly string[] | readonly (readonly string[])[]; size?: number; stroke?: string; className?: string }) {
   const paths = Array.isArray(d) ? d : [d]
@@ -143,16 +89,24 @@ const I = {
   building:   ['M3 21h18M3 10h18M5 6l7-3 7 3M4 10v11M20 10v11M8 14v3M12 14v3M16 14v3'],
   helpCircle: ['M12 22c5.523 0 10-4.477 10-10S17.523 2 12 2 2 6.477 2 12s4.477 10 10 10z','M9.09 9a3 3 0 015.83 1c0 2-3 3-3 3M12 17h.01'],
   refreshCw:  ['M23 4v6h-6M1 20v-6h6M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15'],
+  plus:       'M12 5v14M5 12h14',
+  trash:      ['M3 6h18M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2M10 11v6M14 11v6'],
+  edit:       ['M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7M18.5 2.5a2.121 2.121 0 113 3L12 15l-4 1 1-4z'],
+  printer:    ['M6 9V2h12v7M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2M6 14h12v8H6z'],
+  download:   ['M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3'],
 } as const
 
-// ─── Primitives ───────────────────────────────────────────────────────────────
+// ─── Helpers ─────────────────────────────────────────────────────────────────
 
 function cn(...classes: (string | false | undefined)[]) {
   return classes.filter(Boolean).join(' ')
 }
 
 function formatRp(n: number, decimals = 2) {
-  if (n >= 1_000_000) return `Rp ${(n / 1_000_000).toFixed(decimals).replace('.', ',')} jt`
+  if (n >= 1_000_000) {
+    const val = n / 1_000_000
+    return `Rp ${val.toFixed(decimals).replace('.', ',')} jt`
+  }
   return `Rp ${n.toLocaleString('id-ID')}`
 }
 
@@ -193,22 +147,26 @@ function SectionHeader({ title, sub, action }: { title: string; sub?: string; ac
   )
 }
 
-function Btn({ children, variant = 'primary', onClick, className = '' }: {
+function Btn({ children, variant = 'primary', onClick, className = '', type = 'button', disabled = false }: {
   children: React.ReactNode
-  variant?: 'primary' | 'outline' | 'ghost'
+  variant?: 'primary' | 'outline' | 'ghost' | 'danger'
   onClick?: () => void
   className?: string
+  type?: 'button' | 'submit'
+  disabled?: boolean
 }) {
-  const base = 'inline-flex items-center gap-1.5 text-xs font-semibold rounded-md px-3 py-2 cursor-pointer transition-colors duration-100'
+  const base = 'inline-flex items-center gap-1.5 text-xs font-semibold rounded-md px-3 py-2 cursor-pointer transition-colors duration-100 disabled:opacity-50 disabled:cursor-not-allowed'
   const map = {
     primary: 'bg-[#25D366] text-white hover:bg-[#16A34A]',
     outline: 'border border-[#E5E7EB] text-[#374151] hover:bg-[#F9FAFB]',
     ghost:   'text-[#6B7280] hover:bg-[#F3F4F6] hover:text-[#111827]',
+    danger:  'bg-red-50 text-red-600 border border-red-200 hover:bg-red-100',
   }
-  return <button onClick={onClick} className={`${base} ${map[variant]} ${className}`}>{children}</button>
+  return <button type={type} disabled={disabled} onClick={onClick} className={`${base} ${map[variant]} ${className}`}>{children}</button>
 }
 
 function Th({ children, right = false, onClick, sorted }: { children: React.ReactNode; right?: boolean; onClick?: () => void; sorted?: SortDir }) {
+  type SortDir = 'asc' | 'desc'
   return (
     <th
       onClick={onClick}
@@ -222,6 +180,8 @@ function Th({ children, right = false, onClick, sorted }: { children: React.Reac
     </th>
   )
 }
+
+type SortDir = 'asc' | 'desc'
 
 function Td({ children, right = false, mono = false, muted = false }: { children: React.ReactNode; right?: boolean; mono?: boolean; muted?: boolean }) {
   return (
@@ -237,8 +197,6 @@ function ApprovalBadge({ s }: { s: ApprovalStatus }) {
   return <Badge variant="warning"><Icon d={I.clock} size={10} stroke="#CA8A04" /> Menunggu</Badge>
 }
 
-// ─── Tooltip formatter ────────────────────────────────────────────────────────
-
 const tooltipStyle = { borderRadius:8, border:`1px solid ${C.border}`, fontSize:12, fontFamily:'Plus Jakarta Sans,sans-serif', boxShadow:'0 2px 8px rgba(0,0,0,0.08)' }
 
 function fmtTooltip(v: number) { return [formatRp(v), 'Biaya'] as [string, string] }
@@ -246,21 +204,24 @@ function fmtTooltip(v: number) { return [formatRp(v), 'Biaya'] as [string, strin
 // ─── Page: Overview ───────────────────────────────────────────────────────────
 
 function OverviewPage({ goTo }: { goTo: (p: Page) => void }) {
+  const { karyawan, dailyLabor, approvalLog, aktivitas } = useJadwalState()
   const [chartTab, setChartTab] = useState<'both' | 'ini'>('ini')
-  const totalBiaya = laborHarian.reduce((s, d) => s + d.mingguIni, 0)
-  const totalJam   = karyawanData.reduce((s, k) => s + k.jamMinggu, 0)
+
+  // Calculate actual costs based on dynamic karyawan
+  const totalBiaya = karyawan.reduce((s, k) => s + (k.jamMinggu * k.rate), 0)
+  const totalJam   = karyawan.reduce((s, k) => s + k.jamMinggu, 0)
   const pending    = approvalLog.filter(a => a.status === 'pending').length
 
-  const biayaLalu  = laborHarian.reduce((s, d) => s + d.mingguLalu, 0)
-  const pctBiaya   = Math.round(((totalBiaya - biayaLalu) / biayaLalu) * 100)
+  const biayaLalu  = dailyLabor.reduce((s, d) => s + d.mingguLalu, 0)
+  const pctBiaya   = biayaLalu > 0 ? Math.round(((totalBiaya - biayaLalu) / biayaLalu) * 100) : 0
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 animate-[fadeIn_0.2s_ease-out]">
       {/* KPI cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         {[
           {
-            label: 'Labor Cost Minggu Ini',
+            label: 'Labor Cost Minggu Ini (Est)',
             value: formatRp(totalBiaya),
             delta: pctBiaya,
             deltaLabel: 'vs minggu lalu',
@@ -327,11 +288,12 @@ function OverviewPage({ goTo }: { goTo: (p: Page) => void }) {
             }
           />
           <ResponsiveContainer width="100%" height={196}>
-            <BarChart data={laborHarian} barSize={chartTab === 'both' ? 14 : 26} barGap={4}>
+            <BarChart data={dailyLabor} barSize={chartTab === 'both' ? 14 : 26} barGap={4}>
               <CartesianGrid vertical={false} stroke="#F3F4F6" />
               <XAxis dataKey="hari" axisLine={false} tickLine={false} tick={{ fontSize:12, fill:C.textMuted, fontFamily:'Plus Jakarta Sans' }} />
               <YAxis hide />
               <Tooltip formatter={fmtTooltip} contentStyle={tooltipStyle} cursor={{ fill:'#F9FAFB' }} />
+              {/* Scale mingguIni to map closer to current karyawan size if it changed */}
               <Bar dataKey="mingguIni" name="Minggu Ini"  fill={C.brand}    radius={[4,4,0,0]} />
               {chartTab === 'both' && <Bar dataKey="mingguLalu" name="Minggu Lalu" fill="#E5E7EB" radius={[4,4,0,0]} />}
             </BarChart>
@@ -349,7 +311,7 @@ function OverviewPage({ goTo }: { goTo: (p: Page) => void }) {
               </button>
             }
           />
-          <div className="space-y-4">
+          <div className="space-y-4 max-h-[220px] overflow-y-auto pr-1">
             {aktivitas.map(item => {
               const iconMap = { request: I.bell, info: I.info, warning: I.alertTri }
               const colorMap = { request: C.brand, info: C.blueText, warning: C.warnText }
@@ -375,6 +337,8 @@ function OverviewPage({ goTo }: { goTo: (p: Page) => void }) {
 // ─── Page: Jadwal ─────────────────────────────────────────────────────────────
 
 function JadwalPage() {
+  const { karyawan, jadwal, assignShift, unassignShift, triggerAiGenerate } = useJadwalState()
+
   const HARI   = ['Sen','Sel','Rab','Kam','Jum','Sab','Min']
   const TGLS   = ['14','15','16','17','18','19','20']
   const SHIFTS: ShiftType[] = ['pagi','sore','malam']
@@ -386,17 +350,90 @@ function JadwalPage() {
   }
 
   const [jadwalStatus, setJadwalStatus] = useState<'draft'|'published'>('published')
-  const [selected, setSelected] = useState<{hari:string;shift:ShiftType;item:{nama:string;ini:string;konflik?:boolean;catatan?:string}}|null>(null)
+  const [selected, setSelected] = useState<{hari:string; shift:ShiftType; item:any} | null>(null)
+  
+  // States for AI loader
+  const [isAiGenerating, setIsAiGenerating] = useState(false)
+  const [aiStep, setAiStep] = useState(0)
+
+  // States for scheduling edits
+  const [addStaffOpen, setAddStaffOpen] = useState(false)
+  const [selectedAddIni, setSelectedAddIni] = useState('')
+
+  const handleAiScheduler = async () => {
+    setIsAiGenerating(true)
+    setAiStep(1)
+    
+    // Cycle through visual steps
+    const timer1 = setTimeout(() => setAiStep(2), 500)
+    const timer2 = setTimeout(() => setAiStep(3), 1000)
+    const timer3 = setTimeout(() => setAiStep(4), 1600)
+    
+    await triggerAiGenerate()
+    
+    clearTimeout(timer1)
+    clearTimeout(timer2)
+    clearTimeout(timer3)
+    setIsAiGenerating(false)
+    setJadwalStatus('draft') // Put as draft first
+  }
+
+  // Active employees to assign
+  const activeKaryawan = karyawan.filter(k => k.status === 'aktif')
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 animate-[fadeIn_0.2s_ease-out] relative">
+      
+      {/* AI Schedule Generating Overlay Screen */}
+      {isAiGenerating && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-md flex items-center justify-center z-50 transition-opacity duration-300">
+          <div className="bg-white rounded-xl p-8 max-w-sm w-full mx-4 shadow-2xl flex flex-col items-center">
+            {/* Spinning Green Loading Ring */}
+            <div className="w-16 h-16 border-4 border-[#25D366]/20 border-t-[#25D366] rounded-full animate-spin mb-6"></div>
+            
+            <h3 className="font-bold text-base text-gray-900 mb-4 text-center">AI Staff Scheduler</h3>
+            
+            <div className="w-full space-y-3.5 text-xs">
+              {[
+                'Menganalisis traffic penjualan POS (Airon)...',
+                'Menentukan kebutuhan staf optimal per hari...',
+                'Meminimalkan konflik jadwal & over-time...',
+                'Mendistribusikan draft jadwal baru...'
+              ].map((step, idx) => (
+                <div key={idx} className="flex items-center gap-3">
+                  <div className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold ${
+                    aiStep > idx 
+                      ? 'bg-[#E8FBF0] text-[#16A34A]' 
+                      : aiStep === idx + 1
+                        ? 'bg-[#FEF9C3] text-[#CA8A04] animate-pulse'
+                        : 'bg-gray-100 text-gray-400'
+                  }`}>
+                    {aiStep > idx ? '✓' : idx + 1}
+                  </div>
+                  <span className={`font-medium ${
+                    aiStep > idx 
+                      ? 'text-gray-900' 
+                      : aiStep === idx + 1
+                        ? 'text-[#CA8A04] font-semibold'
+                        : 'text-gray-400'
+                  }`}>
+                    {step}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Header bar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-sm font-semibold text-[#111827]">Jadwal Mingguan</h2>
           <p className="text-xs text-[#6B7280] mt-0.5">14–20 Juli 2025</p>
         </div>
         <div className="flex items-center gap-2">
-          <div className="flex border border-[#E5E7EB] rounded-md overflow-hidden">
+          <div className="flex border border-[#E5E7EB] rounded-md overflow-hidden bg-white">
             {(['draft','published'] as const).map((s, i) => (
               <button
                 key={s}
@@ -408,9 +445,9 @@ function JadwalPage() {
               </button>
             ))}
           </div>
-          <Btn variant="primary">
-            <Icon d={I.calendar} size={13} stroke="#fff" />
-            Generate Jadwal Minggu Depan
+          <Btn onClick={handleAiScheduler} variant="primary">
+            <Icon d={I.refreshCw} size={13} stroke="#fff" className="animate-spin-slow" />
+            AI Auto-Schedule
           </Btn>
         </div>
       </div>
@@ -435,33 +472,42 @@ function JadwalPage() {
                 </div>
               ))}
             </div>
+            
+            {/* Shifts list */}
             {SHIFTS.map(shift => (
               <div key={shift} className="grid grid-cols-8 border-b border-[#E5E7EB] last:border-0">
-                <div className="px-4 py-3 border-r border-[#E5E7EB] flex flex-col justify-center">
+                <div className="px-4 py-3 border-r border-[#E5E7EB] flex flex-col justify-center bg-gray-50/50">
                   <p className="text-xs font-semibold text-[#111827] capitalize">{shift}</p>
                   <p className="text-[10px] text-[#9CA3AF] font-mono mt-0.5">{JAM[shift]}</p>
                 </div>
                 {HARI.map(hari => {
-                  const entries = jadwalData[hari]?.[shift] ?? []
+                  const entries = jadwal[hari]?.[shift] ?? []
                   const hasKonflik = entries.some(e => e.konflik)
                   return (
-                    <div key={hari} className={`px-1.5 py-2 border-l border-[#E5E7EB] min-h-[68px] ${hasKonflik ? 'bg-[#FFF1F2]' : 'hover:bg-[#F9FAFB]'} transition-colors`}>
-                      <div className="flex flex-col gap-1">
-                        {entries.length === 0
-                          ? <span className="text-[#E5E7EB] text-center block mt-2 text-base leading-none select-none">–</span>
-                          : entries.map((item, ei) => (
-                            <button
-                              key={ei}
-                              onClick={() => setSelected({ hari, shift, item })}
-                              className={`w-full text-left px-1.5 py-1 rounded-md text-[10px] font-semibold cursor-pointer hover:opacity-80 transition-opacity leading-snug ${
-                                item.konflik ? 'bg-[#FEE2E2] text-[#DC2626] border border-[#FECACA]' : SHIFT_CLS[shift]
-                              }`}
-                            >
-                              {item.konflik && <Icon d={I.alertTri} size={9} stroke="#DC2626" className="inline mr-0.5 mb-0.5" />}
-                              {item.ini}
-                            </button>
-                          ))
-                        }
+                    <div key={hari} className={`px-1.5 py-2 border-l border-[#E5E7EB] min-h-[72px] ${hasKonflik ? 'bg-[#FFF1F2]' : 'hover:bg-[#F9FAFB]'} transition-colors`}>
+                      <div className="flex flex-col gap-1 h-full">
+                        {entries.map((item, ei) => (
+                          <button
+                            key={ei}
+                            onClick={() => setSelected({ hari, shift, item })}
+                            className={`w-full text-left px-1.5 py-1 rounded-md text-[10px] font-semibold cursor-pointer hover:opacity-80 transition-opacity leading-snug ${
+                              item.konflik ? 'bg-[#FEE2E2] text-[#DC2626] border border-[#FECACA]' : SHIFT_CLS[shift]
+                            }`}
+                          >
+                            {item.konflik && <Icon d={I.alertTri} size={9} stroke="#DC2626" className="inline mr-0.5 mb-0.5" />}
+                            {item.ini}
+                          </button>
+                        ))}
+                        {/* Quick Empty Cell Plus Icon for inline assignment */}
+                        <button
+                          onClick={() => {
+                            setSelected({ hari, shift, item: null })
+                            setAddStaffOpen(true)
+                          }}
+                          className="mt-auto w-full border border-dashed border-gray-200 hover:border-gray-400 hover:bg-white text-gray-400 text-center py-0.5 rounded text-[10px] flex items-center justify-center opacity-0 hover:opacity-100 transition-opacity"
+                        >
+                          + Tambah
+                        </button>
                       </div>
                     </div>
                   )
@@ -471,23 +517,17 @@ function JadwalPage() {
           </Card>
         </div>
 
-        {/* Detail panel */}
+        {/* Dynamic Detail & CRUD Shift Panel */}
         {selected && (
-          <Card className="w-60 shrink-0 p-4 sticky top-4">
+          <Card className="w-60 shrink-0 p-4 sticky top-4 animate-[slideIn_0.2s_ease-out]">
             <div className="flex items-center justify-between mb-4">
-              <p className="text-sm font-semibold text-[#111827]">Detail Shift</p>
-              <button onClick={() => setSelected(null)} className="text-[#9CA3AF] hover:text-[#111827] cursor-pointer">
+              <p className="text-sm font-semibold text-[#111827]">Kelola Shift</p>
+              <button onClick={() => { setSelected(null); setAddStaffOpen(false); }} className="text-[#9CA3AF] hover:text-[#111827] cursor-pointer">
                 <Icon d={I.x} size={16} stroke="currentColor" />
               </button>
             </div>
-            <div className="flex items-center gap-2.5 mb-4">
-              <Avatar ini={selected.item.ini} size={36} idx={karyawanData.findIndex(k => k.ini === selected.item.ini)} />
-              <div>
-                <p className="text-sm font-semibold text-[#111827]">{selected.item.nama}</p>
-                <p className="text-[11px] text-[#9CA3AF]">{karyawanData.find(k => k.ini === selected.item.ini)?.role}</p>
-              </div>
-            </div>
-            <div className="space-y-2 bg-[#F9FAFB] rounded-md p-3">
+
+            <div className="space-y-2 bg-[#F9FAFB] rounded-md p-3 mb-4">
               {[
                 ['Hari',  `${selected.hari}, ${TGLS[HARI.indexOf(selected.hari)]} Jul`],
                 ['Shift', selected.shift],
@@ -499,10 +539,66 @@ function JadwalPage() {
                 </div>
               ))}
             </div>
-            {selected.item.konflik && (
-              <div className="flex gap-2 mt-3 p-3 bg-[#FFF1F2] border border-[#FECACA] rounded-md">
-                <Icon d={I.alertTri} size={14} stroke="#DC2626" className="shrink-0 mt-0.5" />
-                <p className="text-xs text-[#DC2626]">{selected.item.catatan}</p>
+
+            {selected.item ? (
+              // Option to remove staff currently on shift
+              <div className="space-y-4">
+                <div className="flex items-center gap-2.5">
+                  <Avatar ini={selected.item.ini} size={36} idx={karyawan.findIndex(k => k.ini === selected.item.ini)} />
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-semibold text-[#111827] truncate">{selected.item.nama}</p>
+                    <p className="text-[11px] text-[#9CA3AF]">{karyawan.find(k => k.ini === selected.item.ini)?.role}</p>
+                  </div>
+                  <button
+                    onClick={() => {
+                      unassignShift(selected.hari, selected.shift, selected.item.ini)
+                      setSelected(null)
+                    }}
+                    className="p-1.5 text-red-500 hover:bg-red-50 rounded transition-colors cursor-pointer"
+                    title="Hapus dari shift"
+                  >
+                    <Icon d={I.trash} size={14} stroke="currentColor" />
+                  </button>
+                </div>
+                
+                {selected.item.konflik && (
+                  <div className="flex gap-2 p-3 bg-[#FFF1F2] border border-[#FECACA] rounded-md">
+                    <Icon d={I.alertTri} size={14} stroke="#DC2626" className="shrink-0 mt-0.5" />
+                    <p className="text-xs text-[#DC2626] leading-snug">{selected.item.catatan}</p>
+                  </div>
+                )}
+              </div>
+            ) : (
+              // Add Staff form directly inside Panel
+              <div className="space-y-3">
+                <p className="text-xs font-semibold text-gray-500">Tambah Staff ke Shift ini:</p>
+                <div className="flex gap-1">
+                  <select
+                    value={selectedAddIni}
+                    onChange={(e) => setSelectedAddIni(e.target.value)}
+                    className="flex-1 bg-white border border-gray-200 text-xs rounded px-2.5 py-2 outline-none focus:border-[#25D366]"
+                  >
+                    <option value="">Pilih Karyawan</option>
+                    {activeKaryawan
+                      .filter(k => !(jadwal[selected.hari]?.[selected.shift] || []).some(s => s.ini === k.ini))
+                      .map(k => (
+                        <option key={k.id} value={k.ini}>{k.nama} ({k.ini})</option>
+                      ))
+                    }
+                  </select>
+                  <Btn 
+                    disabled={!selectedAddIni}
+                    onClick={() => {
+                      assignShift(selected.hari, selected.shift, selectedAddIni)
+                      setSelectedAddIni('')
+                      setSelected(null)
+                    }}
+                    variant="primary"
+                    className="h-9"
+                  >
+                    Tambah
+                  </Btn>
+                </div>
               </div>
             )}
           </Card>
@@ -526,13 +622,23 @@ function JadwalPage() {
 // ─── Page: Karyawan ───────────────────────────────────────────────────────────
 
 function KaryawanPage() {
+  const { karyawan, addKaryawan, updateKaryawan, deleteKaryawan, approvalLog } = useJadwalState()
+
   const [search,     setSearch]     = useState('')
   const [roleFilter, setRoleFilter] = useState('Semua')
-  const [selected,   setSelected]   = useState<typeof karyawanData[0] | null>(null)
+  const [selected,   setSelected]   = useState<Karyawan | null>(null)
+  
+  // Add Employee Form Modal State
+  const [addModalOpen, setAddModalOpen] = useState(false)
+  const [newEmp, setNewEmp] = useState({ nama: '', role: 'Barista' as RoleType, rate: 15000, telp: '' })
 
-  const roles = ['Semua', ...Array.from(new Set(karyawanData.map(k => k.role)))]
+  // Edit Form State
+  const [isEditing, setIsEditing] = useState(false)
+  const [editFields, setEditFields] = useState<Partial<Karyawan>>({})
 
-  const filtered = karyawanData.filter(k =>
+  const roles = ['Semua', 'Barista', 'Kasir', 'Pelayan', 'Dapur']
+
+  const filtered = karyawan.filter(k =>
     (roleFilter === 'Semua' || k.role === roleFilter) &&
     k.nama.toLowerCase().includes(search.toLowerCase())
   )
@@ -541,39 +647,158 @@ function KaryawanPage() {
     Barista: 'success', Kasir: 'info', Pelayan: 'neutral', Dapur: 'warning',
   }
 
+  const handleAddSubmit = (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!newEmp.nama || !newEmp.telp) return
+
+    // Derive initials e.g. "Rina Kusuma" -> "RK"
+    const ini = newEmp.nama.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 3)
+    
+    addKaryawan({
+      nama: newEmp.nama,
+      ini,
+      role: newEmp.role,
+      rate: Number(newEmp.rate),
+      status: 'aktif',
+      bergabung: new Date().toLocaleString('id-ID', { month: 'short', year: 'numeric' }),
+      telp: newEmp.telp
+    })
+
+    setNewEmp({ nama: '', role: 'Barista', rate: 15000, telp: '' })
+    setAddModalOpen(false)
+  }
+
+  const startEditing = () => {
+    if (!selected) return
+    setIsEditing(true)
+    setEditFields({
+      nama: selected.nama,
+      role: selected.role,
+      rate: selected.rate,
+      status: selected.status,
+      telp: selected.telp
+    })
+  }
+
+  const saveEdit = () => {
+    if (!selected) return
+    updateKaryawan(selected.id, editFields)
+    setSelected(prev => prev ? { ...prev, ...editFields } as Karyawan : null)
+    setIsEditing(false)
+  }
+
   return (
-    <div className="space-y-4">
-      {/* Controls */}
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="relative flex-1 min-w-48">
-          <span className="absolute left-3 top-1/2 -translate-y-1/2">
-            <Icon d={I.search} size={14} stroke={C.textMuted} />
-          </span>
-          <input
-            type="text"
-            placeholder="Cari nama karyawan..."
-            value={search}
-            onChange={e => setSearch(e.target.value)}
-            className="w-full bg-white border border-[#E5E7EB] rounded-md pl-9 pr-3 py-2 text-sm text-[#111827] placeholder:text-[#9CA3AF] outline-none focus:ring-2 focus:ring-[#25D366]/20 focus:border-[#25D366] transition-all"
-          />
+    <div className="space-y-4 animate-[fadeIn_0.2s_ease-out]">
+      
+      {/* ADD EMPLOYEE MODAL */}
+      {addModalOpen && (
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-xs flex items-center justify-center z-50">
+          <div className="bg-white rounded-lg p-5 max-w-sm w-full mx-4 shadow-xl border border-gray-200">
+            <div className="flex justify-between items-center mb-4">
+              <h3 className="font-bold text-sm text-[#111827]">Tambah Karyawan Baru</h3>
+              <button onClick={() => setAddModalOpen(false)} className="text-gray-400 hover:text-gray-600">
+                <Icon d={I.x} size={18} stroke="currentColor" />
+              </button>
+            </div>
+            
+            <form onSubmit={handleAddSubmit} className="space-y-3.5">
+              <div>
+                <label className="block text-[11px] font-semibold text-gray-500 mb-1">Nama Lengkap</label>
+                <input
+                  type="text"
+                  required
+                  value={newEmp.nama}
+                  onChange={(e) => setNewEmp({ ...newEmp, nama: e.target.value })}
+                  placeholder="Contoh: Andi Kusuma"
+                  className="w-full bg-white border border-gray-200 rounded px-2.5 py-1.5 text-xs outline-none focus:border-[#25D366]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-semibold text-gray-500 mb-1">Nomor WhatsApp</label>
+                <input
+                  type="tel"
+                  required
+                  value={newEmp.telp}
+                  onChange={(e) => setNewEmp({ ...newEmp, telp: e.target.value })}
+                  placeholder="Contoh: 08123456789"
+                  className="w-full bg-white border border-gray-200 rounded px-2.5 py-1.5 text-xs outline-none focus:border-[#25D366]"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-[11px] font-semibold text-gray-500 mb-1">Peran (Role)</label>
+                  <select
+                    value={newEmp.role}
+                    onChange={(e) => setNewEmp({ ...newEmp, role: e.target.value as RoleType })}
+                    className="w-full bg-white border border-gray-200 rounded px-2.5 py-1.5 text-xs outline-none focus:border-[#25D366]"
+                  >
+                    <option value="Barista">Barista</option>
+                    <option value="Kasir">Kasir</option>
+                    <option value="Pelayan">Pelayan</option>
+                    <option value="Dapur">Dapur</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-gray-500 mb-1">Rate per Jam (Rp)</label>
+                  <input
+                    type="number"
+                    required
+                    value={newEmp.rate}
+                    onChange={(e) => setNewEmp({ ...newEmp, rate: Number(e.target.value) })}
+                    className="w-full bg-white border border-gray-200 rounded px-2.5 py-1.5 text-xs outline-none focus:border-[#25D366]"
+                  />
+                </div>
+              </div>
+
+              <div className="flex gap-2 pt-2">
+                <Btn onClick={() => setAddModalOpen(false)} variant="outline" className="flex-1">Batal</Btn>
+                <Btn type="submit" variant="primary" className="flex-1">Simpan</Btn>
+              </div>
+            </form>
+          </div>
         </div>
-        <div className="flex gap-1">
-          {roles.map(r => (
-            <button
-              key={r}
-              onClick={() => setRoleFilter(r)}
-              className={`text-[11px] font-semibold px-3 py-2 rounded-md cursor-pointer transition-colors ${
-                roleFilter === r ? 'bg-[#111827] text-white' : 'border border-[#E5E7EB] text-[#6B7280] hover:bg-[#F9FAFB]'
-              }`}
-            >
-              {r}
-            </button>
-          ))}
+      )}
+
+      {/* Controls / Filter row */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2 flex-1 min-w-48">
+          <div className="relative flex-1">
+            <span className="absolute left-3 top-1/2 -translate-y-1/2">
+              <Icon d={I.search} size={14} stroke={C.textMuted} />
+            </span>
+            <input
+              type="text"
+              placeholder="Cari nama karyawan..."
+              value={search}
+              onChange={e => setSearch(e.target.value)}
+              className="w-full bg-white border border-[#E5E7EB] rounded-md pl-9 pr-3 py-2 text-sm text-[#111827] placeholder:text-[#9CA3AF] outline-none focus:ring-2 focus:ring-[#25D366]/20 focus:border-[#25D366] transition-all"
+            />
+          </div>
+          <div className="flex gap-1 overflow-x-auto">
+            {roles.map(r => (
+              <button
+                key={r}
+                onClick={() => setRoleFilter(r)}
+                className={`text-[11px] font-semibold px-3 py-2 rounded-md cursor-pointer transition-colors ${
+                  roleFilter === r ? 'bg-[#111827] text-white' : 'border border-[#E5E7EB] bg-white text-[#6B7280] hover:bg-[#F9FAFB]'
+                }`}
+              >
+                {r}
+              </button>
+            ))}
+          </div>
         </div>
+
+        <Btn onClick={() => setAddModalOpen(true)} variant="primary">
+          <Icon d={I.plus} size={13} stroke="#fff" />
+          Tambah Karyawan
+        </Btn>
       </div>
 
       <div className="flex gap-4 items-start">
-        <Card className="flex-1 min-w-0 overflow-hidden">
+        <Card className="flex-1 min-w-0 overflow-hidden bg-white">
           <div className="overflow-x-auto">
             <table className="w-full min-w-[560px]">
               <thead>
@@ -589,7 +814,10 @@ function KaryawanPage() {
                 {filtered.map((k, i) => (
                   <tr
                     key={k.id}
-                    onClick={() => setSelected(selected?.id === k.id ? null : k)}
+                    onClick={() => {
+                      setSelected(selected?.id === k.id ? null : k)
+                      setIsEditing(false)
+                    }}
                     className={`cursor-pointer transition-colors ${selected?.id === k.id ? 'bg-[#F0FDF4]' : 'hover:bg-[#F9FAFB]'}`}
                   >
                     <Td>
@@ -601,7 +829,7 @@ function KaryawanPage() {
                     <Td>
                       <Badge variant={roleBadge[k.role] as any}>{k.role}</Badge>
                     </Td>
-                    <Td right mono>{k.jamMinggu > 0 ? `${k.jamMinggu}h` : '—'}</Td>
+                    <Td right mono>{k.jamMinggu > 0 ? `${k.jamMinggu} jam` : '—'}</Td>
                     <Td>
                       <Badge variant={k.status === 'aktif' ? 'success' : 'warning'}>
                         {k.status === 'aktif' ? 'Aktif' : 'Cuti'}
@@ -619,7 +847,7 @@ function KaryawanPage() {
             </table>
           </div>
           <div className="flex items-center justify-between px-4 py-3 border-t border-[#F3F4F6]">
-            <p className="text-[11px] text-[#9CA3AF]">Menampilkan {filtered.length} dari {karyawanData.length} karyawan</p>
+            <p className="text-[11px] text-[#9CA3AF]">Menampilkan {filtered.length} dari {karyawan.length} karyawan</p>
             <div className="flex gap-1">
               {['‹','›'].map(t => (
                 <button key={t} className="w-7 h-7 text-xs border border-[#E5E7EB] rounded-md text-[#6B7280] hover:bg-[#F9FAFB] cursor-pointer flex items-center justify-center font-semibold">{t}</button>
@@ -628,45 +856,136 @@ function KaryawanPage() {
           </div>
         </Card>
 
-        {/* Profile panel */}
+        {/* Profile Panel & EDIT/DELETE Form */}
         {selected && (
-          <Card className="w-60 shrink-0 p-4 sticky top-4">
+          <Card className="w-60 shrink-0 p-4 sticky top-4 animate-[slideIn_0.2s_ease-out]">
             <div className="flex items-center justify-between mb-4">
-              <p className="text-sm font-semibold text-[#111827]">Profil Karyawan</p>
-              <button onClick={() => setSelected(null)} className="text-[#9CA3AF] hover:text-[#111827] cursor-pointer">
+              <p className="text-sm font-semibold text-[#111827]">Detail Profil</p>
+              <button onClick={() => { setSelected(null); setIsEditing(false); }} className="text-[#9CA3AF] hover:text-[#111827] cursor-pointer">
                 <Icon d={I.x} size={16} stroke="currentColor" />
               </button>
             </div>
-            <div className="flex items-center gap-2.5 mb-4">
-              <Avatar ini={selected.ini} size={40} idx={karyawanData.indexOf(selected)} />
-              <div>
-                <p className="text-sm font-semibold text-[#111827]">{selected.nama}</p>
-                <Badge variant={roleBadge[selected.role] as any}>{selected.role}</Badge>
-              </div>
-            </div>
-            <div className="space-y-2 bg-[#F9FAFB] rounded-md p-3 mb-4">
-              {[
-                ['Status',         selected.status === 'aktif' ? 'Aktif' : 'Cuti'],
-                ['Jam Minggu Ini', `${selected.jamMinggu} jam`],
-                ['Estimasi Biaya', formatRp(selected.jamMinggu * selected.rate)],
-                ['Rate per Jam',   `Rp ${selected.rate.toLocaleString('id-ID')}`],
-                ['Bergabung',      selected.bergabung],
-              ].map(([k, v]) => (
-                <div key={k} className="flex justify-between text-xs">
-                  <span className="text-[#9CA3AF]">{k}</span>
-                  <span className="font-semibold text-[#111827]">{v}</span>
+
+            {isEditing ? (
+              // EDIT STATE FORM
+              <div className="space-y-3.5">
+                <div>
+                  <label className="block text-[10px] font-semibold text-gray-400 uppercase tracking-wider mb-1">Nama</label>
+                  <input
+                    type="text"
+                    value={editFields.nama || ''}
+                    onChange={(e) => setEditFields({ ...editFields, nama: e.target.value })}
+                    className="w-full bg-white border border-gray-200 rounded px-2 py-1 text-xs outline-none focus:border-[#25D366]"
+                  />
                 </div>
-              ))}
-            </div>
-            <p className="text-[11px] font-semibold text-[#6B7280] uppercase tracking-wide mb-2">Riwayat Request</p>
-            {approvalLog.filter(a => a.ini === selected.ini).slice(0,3).map(a => (
-              <div key={a.id} className="flex items-center justify-between py-1.5 border-b border-[#F3F4F6] last:border-0">
-                <p className="text-xs text-[#6B7280]">{a.jenis}</p>
-                <ApprovalBadge s={a.status} />
+
+                <div>
+                  <label className="block text-[10px] font-semibold text-gray-400 uppercase tracking-wider mb-1">WhatsApp</label>
+                  <input
+                    type="tel"
+                    value={editFields.telp || ''}
+                    onChange={(e) => setEditFields({ ...editFields, telp: e.target.value })}
+                    className="w-full bg-white border border-gray-200 rounded px-2 py-1 text-xs outline-none focus:border-[#25D366]"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-1.5">
+                  <div>
+                    <label className="block text-[10px] font-semibold text-gray-400 uppercase tracking-wider mb-1">Role</label>
+                    <select
+                      value={editFields.role}
+                      onChange={(e) => setEditFields({ ...editFields, role: e.target.value as RoleType })}
+                      className="w-full bg-white border border-gray-200 rounded px-1.5 py-1 text-xs outline-none focus:border-[#25D366]"
+                    >
+                      <option value="Barista">Barista</option>
+                      <option value="Kasir">Kasir</option>
+                      <option value="Pelayan">Pelayan</option>
+                      <option value="Dapur">Dapur</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-semibold text-gray-400 uppercase tracking-wider mb-1">Status</label>
+                    <select
+                      value={editFields.status}
+                      onChange={(e) => setEditFields({ ...editFields, status: e.target.value as 'aktif' | 'cuti' })}
+                      className="w-full bg-white border border-gray-200 rounded px-1.5 py-1 text-xs outline-none focus:border-[#25D366]"
+                    >
+                      <option value="aktif">Aktif</option>
+                      <option value="cuti">Cuti</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[10px] font-semibold text-gray-400 uppercase tracking-wider mb-1">Rate per Jam (Rp)</label>
+                  <input
+                    type="number"
+                    value={editFields.rate || 0}
+                    onChange={(e) => setEditFields({ ...editFields, rate: Number(e.target.value) })}
+                    className="w-full bg-white border border-gray-200 rounded px-2 py-1 text-xs outline-none focus:border-[#25D366]"
+                  />
+                </div>
+
+                <div className="flex gap-1.5 pt-2">
+                  <Btn onClick={() => setIsEditing(false)} variant="outline" className="flex-1">Batal</Btn>
+                  <Btn onClick={saveEdit} variant="primary" className="flex-1">Simpan</Btn>
+                </div>
               </div>
-            ))}
-            {approvalLog.filter(a => a.ini === selected.ini).length === 0 && (
-              <p className="text-xs text-[#9CA3AF]">Tidak ada riwayat</p>
+            ) : (
+              // VIEW STATE PANEL
+              <>
+                <div className="flex items-center gap-2.5 mb-4">
+                  <Avatar ini={selected.ini} size={40} idx={karyawan.indexOf(selected)} />
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-[#111827] truncate">{selected.nama}</p>
+                    <Badge variant={roleBadge[selected.role] as any}>{selected.role}</Badge>
+                  </div>
+                </div>
+
+                <div className="space-y-2 bg-[#F9FAFB] rounded-md p-3 mb-4">
+                  {[
+                    ['Status',         selected.status === 'aktif' ? 'Aktif' : 'Cuti'],
+                    ['No WhatsApp',    selected.telp],
+                    ['Jam Minggu Ini', `${selected.jamMinggu} jam`],
+                    ['Rate per Jam',   `Rp ${selected.rate.toLocaleString('id-ID')}`],
+                    ['Bergabung',      selected.bergabung],
+                  ].map(([k, v]) => (
+                    <div key={k} className="flex justify-between text-xs">
+                      <span className="text-[#9CA3AF]">{k}</span>
+                      <span className="font-semibold text-[#111827] truncate ml-2">{v}</span>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="flex gap-1.5 mb-4">
+                  <Btn onClick={startEditing} variant="outline" className="flex-1 justify-center py-1.5">
+                    <Icon d={I.edit} size={12} stroke="currentColor" /> Edit
+                  </Btn>
+                  <Btn 
+                    onClick={() => {
+                      if (confirm(`Apakah Anda yakin ingin menonaktifkan ${selected.nama}?`)) {
+                        deleteKaryawan(selected.id)
+                        setSelected(null)
+                      }
+                    }} 
+                    variant="danger" 
+                    className="flex-1 justify-center py-1.5"
+                  >
+                    <Icon d={I.trash} size={12} stroke="currentColor" /> Hapus
+                  </Btn>
+                </div>
+
+                <p className="text-[11px] font-semibold text-[#6B7280] uppercase tracking-wide mb-2">Riwayat Request</p>
+                {approvalLog.filter(a => a.ini === selected.ini).slice(0,3).map(a => (
+                  <div key={a.id} className="flex items-center justify-between py-1.5 border-b border-[#F3F4F6] last:border-0">
+                    <p className="text-xs text-[#6B7280]">{a.jenis}</p>
+                    <ApprovalBadge s={a.status} />
+                  </div>
+                ))}
+                {approvalLog.filter(a => a.ini === selected.ini).length === 0 && (
+                  <p className="text-xs text-[#9CA3AF]">Tidak ada riwayat</p>
+                )}
+              </>
             )}
           </Card>
         )}
@@ -675,21 +994,33 @@ function KaryawanPage() {
   )
 }
 
-// ─── Page: Laporan ────────────────────────────────────────────────────────────
+// ─── Page: Laporan & Payroll ──────────────────────────────────────────────────
 
 function LaporanPage() {
+  const { karyawan, weeklyLabor, payrollList, updatePayroll, chatHistory, sendChatMessage } = useJadwalState()
+
   const [periode, setPeriode] = useState<'mingguan'|'bulanan'>('mingguan')
+  const [subTab, setSubTab] = useState<'laporan' | 'payroll'>('laporan')
+  
+  // Payroll sorting
   const [sortBy,  setSortBy]  = useState<'nama'|'jam'|'biaya'>('biaya')
   const [sortDir, setSortDir] = useState<SortDir>('desc')
 
-  const withCost = karyawanData.map(k => ({ ...k, biaya: k.jamMinggu * k.rate }))
-  const totalBiaya = withCost.reduce((s, k) => s + k.biaya, 0)
-  const totalJam   = withCost.reduce((s, k) => s + k.jamMinggu, 0)
+  // Selected Employee for Salary Slip Modal
+  const [slipEmployee, setSlipEmployee] = useState<any | null>(null)
 
-  const sorted = [...withCost].sort((a, b) => {
+  const withCost = payrollList.map(p => {
+    const gross = (p.jamKerja * p.rate) + (p.lembur * p.rate * 1.5) - p.potongan
+    return { ...p, biaya: gross }
+  })
+  
+  const totalBiaya = withCost.reduce((s, k) => s + k.biaya, 0)
+  const totalJam   = withCost.reduce((s, k) => s + k.jamKerja, 0)
+
+  const sortedPayroll = [...withCost].sort((a, b) => {
     const m = sortDir === 'desc' ? -1 : 1
     if (sortBy === 'nama') return m * a.nama.localeCompare(b.nama)
-    if (sortBy === 'jam')  return m * (a.jamMinggu - b.jamMinggu)
+    if (sortBy === 'jam')  return m * (a.jamKerja - b.jamKerja)
     return m * (a.biaya - b.biaya)
   })
 
@@ -698,90 +1029,319 @@ function LaporanPage() {
     else { setSortBy(col); setSortDir('desc') }
   }
 
+  // Trigger Send Salary Slip via WhatsApp to Chatbot Simulator
+  const handleSendSlipViaWA = (p: any) => {
+    // Construct message to simulate chatbot receiving/dispatching document
+    const slipName = `Slip_Gaji_${p.ini}_Juli_2025.pdf`
+    
+    // Set mock PDF url and name directly into the message dispatch helper
+    const now = new Date()
+    const timestamp = `${now.getDate()} ${now.toLocaleString('id-ID', { month: 'short' })}, ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
+
+    const botMessageWithDoc = {
+      id: Date.now(),
+      sender: 'bot',
+      senderName: 'Jadwal.ai Assistant',
+      text: `Halo ${p.nama}, berikut adalah Slip Gaji digital Anda untuk periode Juli 2025.\n\n` +
+        `• Total Kerja: ${p.jamKerja} jam\n` +
+        `• Total Lembur: ${p.lembur} jam\n` +
+        `• Potongan: Rp ${p.potongan.toLocaleString('id-ID')}\n` +
+        `• Gaji Bersih: Rp ${p.biaya.toLocaleString('id-ID')}`,
+      timestamp,
+      isBot: true,
+      docUrl: '#pdf-slip',
+      docName: slipName
+    }
+
+    // Direct insert into chatbot history (requires custom trigger, we can send command)
+    sendChatMessage('owner', `Tolong kirim slip gaji ke ${p.nama}`)
+    
+    alert(`Slip Gaji ${p.nama} berhasil dikirim ke bot WhatsApp! Silakan periksa tab Simulator WhatsApp di pojok kanan bawah.`)
+    setSlipEmployee(null)
+  }
+
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between flex-wrap gap-3">
-        <div>
-          <h2 className="text-sm font-semibold text-[#111827]">Laporan Labor Cost</h2>
-          <p className="text-xs text-[#6B7280] mt-0.5">Tren dan breakdown biaya karyawan</p>
-        </div>
-        <div className="flex border border-[#E5E7EB] rounded-md overflow-hidden">
-          {(['mingguan','bulanan'] as const).map((p, i) => (
-            <button
-              key={p}
-              onClick={() => setPeriode(p)}
-              className={`text-[11px] font-semibold px-3 py-2 cursor-pointer capitalize transition-colors ${periode === p ? 'bg-[#111827] text-white' : 'text-[#6B7280] hover:bg-[#F9FAFB]'} ${i > 0 ? 'border-l border-[#E5E7EB]' : ''}`}
+    <div className="space-y-6 animate-[fadeIn_0.2s_ease-out]">
+      
+      {/* SLIP GAJI PREMIUM MODAL */}
+      {slipEmployee && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center z-50">
+          <div className="bg-white rounded-lg p-6 max-w-md w-full mx-4 shadow-2xl border border-gray-200 relative">
+            <button 
+              onClick={() => setSlipEmployee(null)} 
+              className="absolute top-4 right-4 text-gray-400 hover:text-gray-600 cursor-pointer"
             >
-              {p}
+              <Icon d={I.x} size={18} stroke="currentColor" />
             </button>
-          ))}
+            
+            {/* Pay Slip Content (Printable styling) */}
+            <div className="border border-gray-100 rounded-md p-4 bg-gray-50/50 mb-4" id="salary-slip-printable">
+              <div className="flex justify-between items-start border-b border-gray-200 pb-3 mb-3">
+                <div>
+                  <h4 className="font-bold text-sm text-gray-900">{STORE_NAME}</h4>
+                  <p className="text-[10px] text-gray-500">Retail & F&B Assistant</p>
+                </div>
+                <div className="text-right">
+                  <span className="bg-[#DCFCE7] text-[#16A34A] text-[9px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider">
+                    LUNAS
+                  </span>
+                  <p className="text-[9px] text-gray-500 mt-1">Ref: SG/15/07/{slipEmployee.id}</p>
+                </div>
+              </div>
+
+              <h3 className="text-center font-bold text-xs text-gray-800 uppercase tracking-widest mb-4">
+                SLIP GAJI KARYAWAN
+              </h3>
+
+              <div className="grid grid-cols-2 gap-y-2 text-xs border-b border-gray-100 pb-3 mb-3">
+                <div>
+                  <p className="text-gray-400">Nama Staf</p>
+                  <p className="font-semibold text-gray-800">{slipEmployee.nama} ({slipEmployee.ini})</p>
+                </div>
+                <div className="text-right">
+                  <p className="text-gray-400">Peran (Role)</p>
+                  <p className="font-semibold text-gray-800">{slipEmployee.role}</p>
+                </div>
+                <div className="mt-1">
+                  <p className="text-gray-400">Periode</p>
+                  <p className="font-semibold text-gray-800">14 - 20 Juli 2025</p>
+                </div>
+                <div className="text-right mt-1">
+                  <p className="text-gray-400">Tanggal Cetak</p>
+                  <p className="font-semibold text-gray-800">15 Juli 2025</p>
+                </div>
+              </div>
+
+              {/* Earnings & Deductions Details */}
+              <div className="space-y-2 text-xs">
+                <div className="flex justify-between py-1 border-b border-dashed border-gray-100">
+                  <span className="text-gray-600">Gaji Pokok ({slipEmployee.jamKerja} jam × Rp {slipEmployee.rate.toLocaleString('id-ID')})</span>
+                  <span className="font-mono text-gray-800">Rp {(slipEmployee.jamKerja * slipEmployee.rate).toLocaleString('id-ID')}</span>
+                </div>
+                <div className="flex justify-between py-1 border-b border-dashed border-gray-100">
+                  <span className="text-gray-600">Lembur ({slipEmployee.lembur} jam × Rp {(slipEmployee.rate * 1.5).toLocaleString('id-ID')})</span>
+                  <span className="font-mono text-gray-800">Rp {(slipEmployee.lembur * slipEmployee.rate * 1.5).toLocaleString('id-ID')}</span>
+                </div>
+                <div className="flex justify-between py-1 border-b border-dashed border-gray-100 text-red-600">
+                  <span>Potongan Keterlambatan</span>
+                  <span className="font-mono">- Rp {slipEmployee.potongan.toLocaleString('id-ID')}</span>
+                </div>
+                
+                <div className="flex justify-between pt-2 border-t border-gray-200 text-sm font-bold text-gray-900">
+                  <span>Gaji Bersih (Take Home Pay)</span>
+                  <span className="font-mono text-[#16A34A]">Rp {slipEmployee.biaya.toLocaleString('id-ID')}</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Modal Actions */}
+            <div className="flex gap-2 text-xs">
+              <button 
+                onClick={() => alert("Mencetak slip gaji...")}
+                className="flex-1 border border-gray-200 hover:bg-gray-50 py-2 rounded-md font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Icon d={I.printer} size={14} stroke="#4B5563" /> Cetak
+              </button>
+              <button 
+                onClick={() => handleSendSlipViaWA(slipEmployee)}
+                className="flex-1 bg-[#25D366] text-white hover:bg-[#16A34A] py-2 rounded-md font-semibold flex items-center justify-center gap-1.5 cursor-pointer shadow-sm"
+              >
+                <Icon d={I.whatsapp} size={14} stroke="none" className="[&>path]:fill-white" /> Kirim WhatsApp
+              </button>
+            </div>
+          </div>
         </div>
+      )}
+
+      {/* Top Page Subnav tabs */}
+      <div className="flex items-center justify-between flex-wrap gap-3">
+        <div className="flex bg-gray-100 border border-gray-200 p-0.5 rounded-lg">
+          <button
+            onClick={() => setSubTab('laporan')}
+            className={`text-xs font-semibold px-4 py-1.5 rounded-md cursor-pointer transition-colors ${subTab === 'laporan' ? 'bg-white text-gray-900 shadow-xs' : 'text-gray-500 hover:text-gray-900'}`}
+          >
+            Laporan Labor Cost
+          </button>
+          <button
+            onClick={() => setSubTab('payroll')}
+            className={`text-xs font-semibold px-4 py-1.5 rounded-md cursor-pointer transition-colors ${subTab === 'payroll' ? 'bg-white text-gray-900 shadow-xs' : 'text-gray-500 hover:text-gray-900'}`}
+          >
+            Payroll & Slip Gaji
+          </button>
+        </div>
+
+        {subTab === 'laporan' && (
+          <div className="flex border border-[#E5E7EB] rounded-md overflow-hidden bg-white">
+            {(['mingguan','bulanan'] as const).map((p, i) => (
+              <button
+                key={p}
+                onClick={() => setPeriode(p)}
+                className={`text-[11px] font-semibold px-3 py-2 cursor-pointer capitalize transition-colors ${periode === p ? 'bg-[#111827] text-white' : 'text-[#6B7280] hover:bg-[#F9FAFB]'} ${i > 0 ? 'border-l border-[#E5E7EB]' : ''}`}
+              >
+                {p}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
-      {/* Line chart */}
-      <Card className="p-5">
-        <SectionHeader
-          title="Tren Labor Cost"
-          sub={`8 ${periode === 'mingguan' ? 'minggu' : 'bulan'} terakhir`}
-        />
-        <ResponsiveContainer width="100%" height={200}>
-          <LineChart data={laborMingguan}>
-            <CartesianGrid strokeDasharray="3 3" stroke="#F3F4F6" />
-            <XAxis dataKey="x" axisLine={false} tickLine={false} tick={{ fontSize:12, fill:C.textMuted, fontFamily:'Plus Jakarta Sans' }} />
-            <YAxis axisLine={false} tickLine={false} tick={{ fontSize:11, fill:C.textMuted, fontFamily:'DM Mono,monospace' }} tickFormatter={v => `${(v/1_000_000).toFixed(1)}jt`} />
-            <Tooltip formatter={fmtTooltip} contentStyle={tooltipStyle} />
-            <Line type="monotone" dataKey="v" name="Labor Cost" stroke={C.brand} strokeWidth={2} dot={{ r:3, fill:C.brand, strokeWidth:0 }} activeDot={{ r:5 }} />
-          </LineChart>
-        </ResponsiveContainer>
-      </Card>
+      {subTab === 'laporan' ? (
+        /* TAB 1: LABOR COST CHART & ORIGINAL DETAILS */
+        <>
+          {/* Line chart */}
+          <Card className="p-5 bg-white">
+            <SectionHeader
+              title="Tren Labor Cost vs Revenue"
+              sub={`8 ${periode === 'mingguan' ? 'minggu' : 'bulan'} terakhir (Rp)`}
+            />
+            <ResponsiveContainer width="100%" height={220}>
+              <LineChart data={weeklyLabor}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#F3F4F6" />
+                <XAxis dataKey="x" axisLine={false} tickLine={false} tick={{ fontSize:12, fill:C.textMuted, fontFamily:'Plus Jakarta Sans' }} />
+                <YAxis axisLine={false} tickLine={false} tick={{ fontSize:11, fill:C.textMuted, fontFamily:'DM Mono,monospace' }} tickFormatter={v => `${(v/1_000_000).toFixed(1)}jt`} />
+                <Tooltip formatter={fmtTooltip} contentStyle={tooltipStyle} />
+                <Line type="monotone" dataKey="v" name="Labor Cost" stroke={C.brand} strokeWidth={2} dot={{ r:3, fill:C.brand, strokeWidth:0 }} activeDot={{ r:5 }} />
+                <Line type="monotone" dataKey="revenue" name="Estimasi Revenue" stroke="#3B82F6" strokeWidth={1.5} strokeDasharray="4 4" dot={{ r:2, fill:'#3B82F6' }} />
+              </LineChart>
+            </ResponsiveContainer>
+          </Card>
 
-      {/* Breakdown table */}
-      <Card className="overflow-hidden">
-        <div className="px-5 py-4 border-b border-[#E5E7EB] flex items-center justify-between flex-wrap gap-2">
-          <div>
-            <p className="text-sm font-semibold text-[#111827]">Breakdown per Karyawan</p>
-            <p className="text-xs text-[#6B7280] mt-0.5">Klik header kolom untuk mengurutkan</p>
+          {/* Breakdown table */}
+          <Card className="overflow-hidden bg-white">
+            <div className="px-5 py-4 border-b border-[#E5E7EB] flex items-center justify-between flex-wrap gap-2">
+              <div>
+                <p className="text-sm font-semibold text-[#111827]">Breakdown per Karyawan</p>
+                <p className="text-xs text-[#6B7280] mt-0.5">Klik header kolom untuk mengurutkan</p>
+              </div>
+              <div className="flex gap-4 text-xs text-[#6B7280]">
+                <span>Total jam: <span className="font-mono font-bold text-[#111827]">{totalJam} jam</span></span>
+                <span>Total biaya: <span className="font-mono font-bold text-[#25D366]">{formatRp(totalBiaya)}</span></span>
+              </div>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[500px]">
+                <thead>
+                  <tr>
+                    <Th onClick={() => toggleSort('nama')} sorted={sortBy === 'nama' ? sortDir : undefined}>Nama</Th>
+                    <Th>Role</Th>
+                    <Th right onClick={() => toggleSort('jam')} sorted={sortBy === 'jam' ? sortDir : undefined}>Jam Kerja</Th>
+                    <Th right>Rate / Jam</Th>
+                    <Th right onClick={() => toggleSort('biaya')} sorted={sortBy === 'biaya' ? sortDir : undefined}>Total Biaya</Th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {sortedPayroll.map((k, i) => (
+                    <tr key={k.id} className="hover:bg-[#F9FAFB] transition-colors">
+                      <Td>
+                        <div className="flex items-center gap-2.5">
+                          <Avatar ini={k.ini} size={28} idx={karyawan.findIndex(e => e.ini === k.ini)} />
+                          <span className="font-medium">{k.nama}</span>
+                        </div>
+                      </Td>
+                      <Td><Badge variant={({Barista:'success',Kasir:'info',Pelayan:'neutral',Dapur:'warning'}[k.role] ?? 'neutral') as any}>{k.role}</Badge></Td>
+                      <Td right mono>{k.jamKerja} jam</Td>
+                      <Td right mono muted>Rp {k.rate.toLocaleString('id-ID')}</Td>
+                      <Td right><span className="font-mono font-semibold">{formatRp(k.biaya)}</span></Td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </Card>
+        </>
+      ) : (
+        /* TAB 2: INTERACTIVE PAYROLL ASSISTANT & SLIP GENERATOR */
+        <Card className="overflow-hidden bg-white">
+          <div className="px-5 py-4 border-b border-[#E5E7EB] flex items-center justify-between flex-wrap gap-2 bg-gray-50/50">
+            <div>
+              <p className="text-sm font-semibold text-[#111827]">Asisten Payroll & Lembur Toko</p>
+              <p className="text-xs text-[#6B7280] mt-0.5">Kelola lembur, denda potongan, dan buat slip gaji otomatis.</p>
+            </div>
+            <div className="text-right">
+              <p className="text-xs text-gray-500">Estimasi Total Payroll</p>
+              <p className="text-lg font-extrabold text-[#16A34A] font-mono">{formatRp(totalBiaya)}</p>
+            </div>
           </div>
-          <div className="flex gap-4 text-xs text-[#6B7280]">
-            <span>Total jam: <span className="font-mono font-bold text-[#111827]">{totalJam}h</span></span>
-            <span>Total biaya: <span className="font-mono font-bold text-[#25D366]">{formatRp(totalBiaya)}</span></span>
-          </div>
-        </div>
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[500px]">
-            <thead>
-              <tr>
-                <Th onClick={() => toggleSort('nama')} sorted={sortBy === 'nama' ? sortDir : undefined}>Nama</Th>
-                <Th>Role</Th>
-                <Th right onClick={() => toggleSort('jam')} sorted={sortBy === 'jam' ? sortDir : undefined}>Jam</Th>
-                <Th right>Rate / Jam</Th>
-                <Th right onClick={() => toggleSort('biaya')} sorted={sortBy === 'biaya' ? sortDir : undefined}>Estimasi Biaya</Th>
-              </tr>
-            </thead>
-            <tbody>
-              {sorted.map((k, i) => (
-                <tr key={k.id} className="hover:bg-[#F9FAFB] transition-colors">
-                  <Td>
-                    <div className="flex items-center gap-2.5">
-                      <Avatar ini={k.ini} size={28} idx={karyawanData.indexOf(k)} />
-                      <span className="font-medium">{k.nama}</span>
-                    </div>
-                  </Td>
-                  <Td><Badge variant={({Barista:'success',Kasir:'info',Pelayan:'neutral',Dapur:'warning'}[k.role] ?? 'neutral') as any}>{k.role}</Badge></Td>
-                  <Td right mono>{k.jamMinggu}h</Td>
-                  <Td right mono muted>Rp {k.rate.toLocaleString('id-ID')}</Td>
-                  <Td right><span className="font-mono font-semibold">{formatRp(k.biaya)}</span></Td>
+          
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[700px] text-xs">
+              <thead>
+                <tr className="bg-gray-50 border-b border-gray-200">
+                  <th className="px-4 py-3 text-left font-semibold text-gray-600">Staf</th>
+                  <th className="px-4 py-3 text-right font-semibold text-gray-600">Jam Kerja</th>
+                  <th className="px-4 py-3 text-right font-semibold text-gray-600">Rate / Jam</th>
+                  <th className="px-4 py-3 text-center font-semibold text-gray-600 w-32">Lembur (Jam)</th>
+                  <th className="px-4 py-3 text-center font-semibold text-gray-600 w-40">Potongan Telat (Rp)</th>
+                  <th className="px-4 py-3 text-right font-semibold text-gray-600">Gaji Bersih</th>
+                  <th className="px-4 py-3 text-center font-semibold text-gray-600 w-28">Aksi</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <div className="px-5 py-3 bg-[#F9FAFB] border-t border-[#E5E7EB]">
-          <p className="text-[11px] text-[#9CA3AF]">
-            Estimasi berbasis jam kerja terjadwal × rate per jam. Belum termasuk potongan, pajak, BPJS, lembur, atau bonus.
-          </p>
-        </div>
-      </Card>
+              </thead>
+              <tbody className="divide-y divide-gray-100">
+                {withCost.map(p => (
+                  <tr key={p.id} className="hover:bg-gray-50/50 transition-colors">
+                    {/* Employee Profile */}
+                    <td className="px-4 py-3.5">
+                      <div className="flex items-center gap-2.5">
+                        <Avatar ini={p.ini} size={28} idx={karyawan.findIndex(e => e.ini === p.ini)} />
+                        <div>
+                          <p className="font-semibold text-gray-900">{p.nama}</p>
+                          <p className="text-[10px] text-gray-400">{p.role}</p>
+                        </div>
+                      </div>
+                    </td>
+                    {/* Hours */}
+                    <td className="px-4 py-3.5 text-right font-mono text-gray-900 font-medium">
+                      {p.jamKerja} jam
+                    </td>
+                    {/* Rate */}
+                    <td className="px-4 py-3.5 text-right font-mono text-gray-500">
+                      Rp {p.rate.toLocaleString('id-ID')}
+                    </td>
+                    {/* Lembur Input (Interactive) */}
+                    <td className="px-4 py-3.5 text-center">
+                      <input
+                        type="number"
+                        min="0"
+                        max="40"
+                        value={p.lembur}
+                        onChange={(e) => updatePayroll(p.karyawanId, Number(e.target.value), p.potongan)}
+                        className="w-16 bg-white border border-gray-200 rounded px-2 py-1 text-center font-mono text-xs focus:border-[#25D366] outline-none"
+                      />
+                    </td>
+                    {/* Potongan Input (Interactive) */}
+                    <td className="px-4 py-3.5 text-center">
+                      <div className="relative inline-block">
+                        <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400 font-mono text-[10px]">Rp</span>
+                        <input
+                          type="number"
+                          min="0"
+                          step="5000"
+                          value={p.potongan}
+                          onChange={(e) => updatePayroll(p.karyawanId, p.lembur, Number(e.target.value))}
+                          className="w-32 bg-white border border-gray-200 rounded pl-7 pr-2 py-1 font-mono text-xs focus:border-[#25D366] outline-none"
+                        />
+                      </div>
+                    </td>
+                    {/* Total Pay */}
+                    <td className="px-4 py-3.5 text-right font-mono text-gray-900 font-bold">
+                      Rp {p.biaya.toLocaleString('id-ID')}
+                    </td>
+                    {/* Actions button */}
+                    <td className="px-4 py-3.5 text-center">
+                      <button
+                        onClick={() => setSlipEmployee(p)}
+                        className="bg-gray-100 hover:bg-[#E8FBF0] hover:text-[#16A34A] text-gray-700 text-xs px-2.5 py-1.5 rounded-md font-semibold cursor-pointer transition-colors"
+                      >
+                        Slip Gaji
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      )}
     </div>
   )
 }
@@ -789,6 +1349,8 @@ function LaporanPage() {
 // ─── Page: Approval ───────────────────────────────────────────────────────────
 
 function ApprovalPage() {
+  const { approvalLog, approveRequest, rejectRequest } = useJadwalState()
+
   const [statusFilter, setStatusFilter] = useState<ApprovalStatus | 'semua'>('semua')
   const [search, setSearch] = useState('')
 
@@ -805,8 +1367,8 @@ function ApprovalPage() {
   }
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
+    <div className="space-y-4 animate-[fadeIn_0.2s_ease-out]">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="relative flex-1 min-w-48">
           <span className="absolute left-3 top-1/2 -translate-y-1/2">
             <Icon d={I.search} size={14} stroke={C.textMuted} />
@@ -819,7 +1381,7 @@ function ApprovalPage() {
             className="w-full bg-white border border-[#E5E7EB] rounded-md pl-9 pr-3 py-2 text-sm text-[#111827] placeholder:text-[#9CA3AF] outline-none focus:ring-2 focus:ring-[#25D366]/20 focus:border-[#25D366] transition-all"
           />
         </div>
-        <div className="flex gap-1">
+        <div className="flex gap-1 overflow-x-auto">
           {([
             { key:'semua',    label:'Semua' },
             { key:'pending',  label:'Menunggu' },
@@ -830,7 +1392,7 @@ function ApprovalPage() {
               key={key}
               onClick={() => setStatusFilter(key)}
               className={`text-[11px] font-semibold px-3 py-2 rounded-md cursor-pointer transition-colors flex items-center gap-1.5 ${
-                statusFilter === key ? 'bg-[#111827] text-white' : 'border border-[#E5E7EB] text-[#6B7280] hover:bg-[#F9FAFB]'
+                statusFilter === key ? 'bg-[#111827] text-white' : 'border border-[#E5E7EB] bg-white text-[#6B7280] hover:bg-[#F9FAFB]'
               }`}
             >
               {label}
@@ -842,38 +1404,61 @@ function ApprovalPage() {
         </div>
       </div>
 
-      <Card className="overflow-hidden">
+      <Card className="overflow-hidden bg-white">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[640px]">
             <thead>
               <tr>
-                <Th>Tanggal</Th>
+                <Th>Tanggal Pengajuan</Th>
                 <Th>Karyawan</Th>
                 <Th>Jenis</Th>
+                <Th>Detail Permintaan</Th>
                 <Th>Status</Th>
                 <Th>Diproses Oleh</Th>
-                <Th>Waktu Proses</Th>
+                <Th right>Aksi Dashboard</Th>
               </tr>
             </thead>
             <tbody>
-              {filtered.map((a, i) => (
+              {filtered.map((a) => (
                 <tr key={a.id} className="hover:bg-[#F9FAFB] transition-colors">
                   <Td mono muted>{a.tgl}</Td>
                   <Td>
                     <div className="flex items-center gap-2">
-                      <Avatar ini={a.ini} size={24} idx={karyawanData.findIndex(k => k.ini === a.ini)} />
+                      <Avatar ini={a.ini} size={24} idx={karyawan.findIndex(k => k.ini === a.ini)} />
                       <span className="font-medium">{a.nama}</span>
                     </div>
                   </Td>
                   <Td muted>{a.jenis}</Td>
+                  <Td muted>{a.detail || '—'}</Td>
                   <Td><ApprovalBadge s={a.status} /></Td>
                   <Td muted>{a.diproses}</Td>
-                  <Td mono muted>{a.waktu}</Td>
+                  <Td right>
+                    {a.status === 'pending' ? (
+                      <div className="flex gap-1 justify-end">
+                        <button
+                          onClick={() => approveRequest(a.id, 'Owner')}
+                          className="bg-emerald-50 text-emerald-600 hover:bg-emerald-100 p-1.5 rounded transition-colors cursor-pointer"
+                          title="Setujui Pengajuan"
+                        >
+                          <Icon d={I.check} size={14} stroke="currentColor" />
+                        </button>
+                        <button
+                          onClick={() => rejectRequest(a.id, 'Owner')}
+                          className="bg-red-50 text-red-600 hover:bg-red-100 p-1.5 rounded transition-colors cursor-pointer"
+                          title="Tolak Pengajuan"
+                        >
+                          <Icon d={I.x} size={14} stroke="currentColor" />
+                        </button>
+                      </div>
+                    ) : (
+                      <span className="text-[10px] text-gray-400 font-mono italic">Selesai ({a.waktu})</span>
+                    )}
+                  </Td>
                 </tr>
               ))}
               {filtered.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="py-16 text-center border-b border-[#F3F4F6]">
+                  <td colSpan={7} className="py-16 text-center border-b border-[#F3F4F6]">
                     <Icon d={I.filter} size={24} stroke={C.textMuted} className="mx-auto mb-2" />
                     <p className="text-sm text-[#9CA3AF]">Tidak ada data untuk filter ini</p>
                   </td>
@@ -882,14 +1467,6 @@ function ApprovalPage() {
             </tbody>
           </table>
         </div>
-        <div className="flex items-center justify-between px-4 py-3 border-t border-[#F3F4F6]">
-          <p className="text-[11px] text-[#9CA3AF]">Menampilkan {filtered.length} dari {approvalLog.length} request</p>
-          <div className="flex gap-1">
-            {['‹','›'].map(t => (
-              <button key={t} className="w-7 h-7 text-xs border border-[#E5E7EB] rounded-md text-[#6B7280] hover:bg-[#F9FAFB] cursor-pointer flex items-center justify-center font-semibold">{t}</button>
-            ))}
-          </div>
-        </div>
       </Card>
 
       <div className="flex items-center gap-3 p-4 border border-[#E5E7EB] rounded-lg bg-[#F0FDF4]">
@@ -897,9 +1474,9 @@ function ApprovalPage() {
           <Icon d={I.whatsapp} size={16} stroke="none" className="[&>path]:fill-white" />
         </div>
         <div>
-          <p className="text-sm font-semibold text-[#16A34A]">Approval dilakukan via WhatsApp</p>
+          <p className="text-sm font-semibold text-[#16A34A]">Approval sinkron otomatis via WhatsApp</p>
           <p className="text-xs text-[#6B7280] mt-0.5">
-            Balas dengan <code className="bg-white border border-[#E5E7EB] px-1 rounded text-[11px]">SETUJU</code> atau <code className="bg-white border border-[#E5E7EB] px-1 rounded text-[11px]">TOLAK</code> di chat Jadwal.ai
+            Balas dengan <code className="bg-white border border-[#E5E7EB] px-1 rounded text-[11px]">SETUJU</code> atau <code className="bg-white border border-[#E5E7EB] px-1 rounded text-[11px]">TOLAK</code> di chat Jadwal.ai untuk memproses secara instan.
           </p>
         </div>
       </div>
@@ -981,26 +1558,8 @@ function NavDropdown({ page, pending, onSelect }: { page: Page; pending: number;
 
 // ─── Notif dropdown ───────────────────────────────────────────────────────────
 
-interface NotifItem {
-  id: number
-  pesan: string
-  waktu: string
-  dibaca: boolean
-  icon: string | string[]
-  quickAction?: boolean
-}
-
-const NOTIF_INIT: NotifItem[] = [
-  { id:1, pesan:'Sari Wulandari mengajukan cuti — 22 Juli 2025', waktu:'2 jam lalu', dibaca:false, icon:I.calendar, quickAction:true },
-  { id:2, pesan:'Jadwal minggu depan (21–27 Jul) sudah dipublikasikan', waktu:'4 jam lalu', dibaca:false, icon:I.checkCircle },
-  { id:3, pesan:'Budi Santoso & Andi Kusuma mengajukan tukar shift — Sabtu 19 Jul', waktu:'5 jam lalu', dibaca:true, icon:I.refreshCw, quickAction:true },
-  { id:4, pesan:'Reminder: 3 karyawan shift pagi besok (18 Jul)', waktu:'Kemarin', dibaca:true, icon:I.clock },
-  { id:5, pesan:'Andi Kusuma mengajukan cuti — 20 Juli 2025', waktu:'Kemarin', dibaca:true, icon:I.calendar, quickAction:true },
-]
-
-function NotifDropdown({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const [notifs, setNotifs] = useState<NotifItem[]>(NOTIF_INIT)
-  const [quickDone, setQuickDone] = useState<Record<number, 'approved'|'rejected'|null>>({})
+function NotifDropdown({ open, onClose, onSelectPage }: { open: boolean; onClose: () => void; onSelectPage: (p: Page) => void }) {
+  const { approvalLog, approveRequest, rejectRequest } = useJadwalState()
   const ref = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -1012,16 +1571,7 @@ function NotifDropdown({ open, onClose }: { open: boolean; onClose: () => void }
     return () => document.removeEventListener('mousedown', handler)
   }, [open, onClose])
 
-  const unread = notifs.filter(n => !n.dibaca).length
-
-  function markAllRead() {
-    setNotifs(ns => ns.map(n => ({ ...n, dibaca: true })))
-  }
-
-  function handleQuick(id: number, decision: 'approved' | 'rejected') {
-    setQuickDone(q => ({ ...q, [id]: decision }))
-    setNotifs(ns => ns.map(n => n.id === id ? { ...n, dibaca: true } : n))
-  }
+  const pendingList = approvalLog.filter(n => n.status === 'pending')
 
   return (
     <div ref={ref} className="relative">
@@ -1031,95 +1581,71 @@ function NotifDropdown({ open, onClose }: { open: boolean; onClose: () => void }
         }`}
         style={{ maxHeight: 480 }}
       >
-        {/* Panel header */}
         <div className="flex items-center justify-between px-4 py-3 border-b border-[#E5E7EB] shrink-0">
           <div className="flex items-center gap-2">
-            <span className="text-sm font-semibold text-[#111827]">Notifikasi</span>
-            {unread > 0 && (
-              <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-[#F0FDF4] text-[#16A34A] text-[10px] font-bold">{unread}</span>
+            <span className="text-sm font-semibold text-[#111827]">Request Menunggu</span>
+            {pendingList.length > 0 && (
+              <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-[#F0FDF4] text-[#16A34A] text-[10px] font-bold">{pendingList.length}</span>
             )}
           </div>
-          {unread > 0 && (
-            <button
-              onClick={markAllRead}
-              className="text-[11px] font-semibold text-[#25D366] hover:text-[#16A34A] cursor-pointer transition-colors"
-            >
-              Tandai semua dibaca
-            </button>
-          )}
         </div>
 
-        {/* List */}
-        {notifs.length > 0 ? (
-          <div className="overflow-y-auto flex-1">
-            {notifs.map((n, i) => {
-              const done = quickDone[n.id]
-              return (
-                <div
-                  key={n.id}
-                  className={`flex gap-3 px-4 py-3 border-b border-[#F3F4F6] last:border-0 transition-colors ${
-                    !n.dibaca ? 'bg-[#F0FDF4] hover:bg-[#E8FDF0]' : 'bg-white hover:bg-[#F9FAFB]'
-                  }`}
-                >
-                  {/* Unread dot + icon */}
-                  <div className="flex flex-col items-center gap-1.5 shrink-0 pt-0.5">
-                    <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${!n.dibaca ? 'bg-[#25D366]' : 'bg-transparent'}`} />
-                    <div className="w-7 h-7 rounded-md bg-[#F3F4F6] flex items-center justify-center">
-                      <Icon d={n.icon} size={14} stroke={!n.dibaca ? C.brandDark : C.textSub} />
-                    </div>
-                  </div>
-
-                  <div className="flex-1 min-w-0">
-                    <p className={`text-sm leading-snug ${n.dibaca ? 'text-[#6B7280]' : 'text-[#111827]'}`}>{n.pesan}</p>
-                    <p className="text-[11px] text-[#9CA3AF] mt-1">{n.waktu}</p>
-
-                    {/* Quick action buttons */}
-                    {n.quickAction && !done && (
-                      <div className="flex gap-2 mt-2">
-                        <button
-                          onClick={() => handleQuick(n.id, 'approved')}
-                          className="text-[11px] font-semibold px-3 py-1.5 bg-[#25D366] text-white rounded-md hover:bg-[#16A34A] cursor-pointer transition-colors"
-                        >
-                          Setujui
-                        </button>
-                        <button
-                          onClick={() => handleQuick(n.id, 'rejected')}
-                          className="text-[11px] font-semibold px-3 py-1.5 border border-[#E5E7EB] text-[#374151] rounded-md hover:bg-[#F9FAFB] cursor-pointer transition-colors"
-                        >
-                          Tolak
-                        </button>
-                      </div>
-                    )}
-                    {n.quickAction && done && (
-                      <div className="mt-2">
-                        <Badge variant={done === 'approved' ? 'success' : 'danger'}>
-                          {done === 'approved' ? <><Icon d={I.check} size={10} stroke="#16A34A" /> Disetujui</> : <><Icon d={I.x} size={10} stroke="#DC2626" /> Ditolak</>}
-                        </Badge>
-                      </div>
-                    )}
+        {pendingList.length > 0 ? (
+          <div className="overflow-y-auto flex-1 divide-y divide-gray-100">
+            {pendingList.map((n) => (
+              <div key={n.id} className="flex gap-3 px-4 py-3 bg-[#F0FDF4] hover:bg-[#E8FDF0] transition-colors">
+                <div className="flex flex-col items-center gap-1.5 shrink-0 pt-0.5">
+                  <div className="w-7 h-7 rounded-md bg-white border border-gray-100 flex items-center justify-center">
+                    <Icon d={I.bell} size={14} stroke={C.brandDark} />
                   </div>
                 </div>
-              )
-            })}
+
+                <div className="flex-1 min-w-0">
+                  <p className="text-xs font-semibold text-gray-900">{n.nama}</p>
+                  <p className="text-xs text-gray-600 mt-0.5">{n.jenis}: {n.detail}</p>
+                  <p className="text-[10px] text-gray-400 mt-1">{n.tgl}</p>
+
+                  <div className="flex gap-2 mt-2">
+                    <button
+                      onClick={() => {
+                        approveRequest(n.id)
+                        onClose()
+                      }}
+                      className="text-[10px] font-semibold px-2.5 py-1.5 bg-[#25D366] text-white rounded hover:bg-[#16A34A] cursor-pointer transition-colors"
+                    >
+                      Setujui
+                    </button>
+                    <button
+                      onClick={() => {
+                        rejectRequest(n.id)
+                        onClose()
+                      }}
+                      className="text-[10px] font-semibold px-2.5 py-1.5 border border-gray-200 text-gray-700 bg-white rounded hover:bg-gray-50 cursor-pointer transition-colors"
+                    >
+                      Tolak
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ))}
           </div>
         ) : (
-          /* Empty state */
           <div className="flex flex-col items-center justify-center py-10 px-4">
             <div className="w-12 h-12 flex items-center justify-center mb-3">
               <Icon d={I.bellOff} size={40} stroke="#D1D5DB" />
             </div>
-            <p className="text-sm text-[#9CA3AF] text-center">Belum ada notifikasi baru</p>
+            <p className="text-xs text-[#9CA3AF] text-center">Belum ada pengajuan baru</p>
           </div>
         )}
 
-        {/* Footer */}
-        {notifs.length > 0 && (
-          <div className="border-t border-[#E5E7EB] shrink-0">
-            <button className="w-full py-3 text-[12px] font-semibold text-[#25D366] hover:text-[#16A34A] hover:bg-[#F9FAFB] transition-colors cursor-pointer">
-              Lihat semua notifikasi
-            </button>
-          </div>
-        )}
+        <div className="border-t border-[#E5E7EB] shrink-0">
+          <button 
+            onClick={() => { onSelectPage('approval'); onClose(); }}
+            className="w-full py-3 text-[11px] font-semibold text-[#25D366] hover:text-[#16A34A] hover:bg-[#F9FAFB] transition-colors cursor-pointer"
+          >
+            Lihat semua di dashboard
+          </button>
+        </div>
       </div>
     </div>
   )
@@ -1153,7 +1679,6 @@ function AccountDropdown({ open, onClose, goTo }: { open: boolean; onClose: () =
           open ? 'opacity-100 scale-100 translate-y-0 pointer-events-auto' : 'opacity-0 scale-95 -translate-y-1 pointer-events-none'
         }`}
       >
-        {/* Account header */}
         <div className="flex items-center gap-3 px-4 py-4 border-b border-[#E5E7EB]">
           <div className="w-12 h-12 bg-[#F97316] rounded-full flex items-center justify-center text-white text-sm font-bold shrink-0">
             BS
@@ -1164,7 +1689,6 @@ function AccountDropdown({ open, onClose, goTo }: { open: boolean; onClose: () =
           </div>
         </div>
 
-        {/* Menu list */}
         <div className="p-1.5">
           {menuItems.map(({ icon, label, action }) => (
             <button
@@ -1177,10 +1701,8 @@ function AccountDropdown({ open, onClose, goTo }: { open: boolean; onClose: () =
             </button>
           ))}
 
-          {/* Separator */}
           <div className="my-1.5 border-t border-[#E5E7EB]" />
 
-          {/* Logout — red */}
           <button className="w-full flex items-center gap-2.5 px-3 py-2 rounded-md text-sm font-medium text-[#DC2626] hover:bg-[#FEF2F2] cursor-pointer transition-colors text-left min-h-[36px]">
             <Icon d={I.logOut} size={16} stroke="#DC2626" />
             Keluar
@@ -1191,17 +1713,19 @@ function AccountDropdown({ open, onClose, goTo }: { open: boolean; onClose: () =
   )
 }
 
-// ─── Root ─────────────────────────────────────────────────────────────────────
+// ─── Root App ─────────────────────────────────────────────────────────────────
 
 export default function App() {
   const [page, setPage] = useState<Page>('overview')
   const [notifOpen, setNotifOpen] = useState(false)
   const [accountOpen, setAccountOpen] = useState(false)
-  const pending = approvalLog.filter(a => a.status === 'pending').length
-  const unreadCount = NOTIF_INIT.filter(n => !n.dibaca).length
+  
+  const { approvalLog } = useJadwalState()
+  
+  const pendingCount = approvalLog.filter(a => a.status === 'pending').length
 
   return (
-    <div className="min-h-screen bg-[#F9FAFB] flex flex-col font-sans">
+    <div className="min-h-screen bg-[#F7F9F8] flex flex-col font-sans">
 
       {/* Header */}
       <header className="h-14 bg-white border-b border-[#E5E7EB] sticky top-0 z-40 shrink-0">
@@ -1219,17 +1743,17 @@ export default function App() {
 
           {/* Nav dropdown — centered */}
           <div className="flex justify-center">
-            <NavDropdown page={page} pending={pending} onSelect={setPage} />
+            <NavDropdown page={page} pending={pendingCount} onSelect={setPage} />
           </div>
 
           {/* Right: bell + owner */}
           <div className="flex items-center justify-end gap-3">
             <div className="relative">
-              <button onClick={() => { setNotifOpen(!notifOpen); setAccountOpen(false); }} className="relative w-8 h-8 flex items-center justify-center rounded-md hover:bg-[#F3F4F6] transition-colors cursor-pointer">
+              <button onClick={() => { setNotifOpen(!notifOpen); setAccountOpen(false); }} className="relative w-8 h-8 flex items-center justify-center rounded-md hover:bg-[#F3F4F6] transition-colors cursor-pointer bg-gray-50 border border-gray-100">
                 <Icon d={I.bell} size={16} stroke={C.textSub} />
-                {unreadCount > 0 && <span className="absolute top-1 right-1 w-1.5 h-1.5 bg-[#F59E0B] rounded-full" />}
+                {pendingCount > 0 && <span className="absolute top-1 right-1 w-1.5 h-1.5 bg-red-500 rounded-full animate-ping" />}
               </button>
-              <NotifDropdown open={notifOpen} onClose={() => { setNotifOpen(false); setAccountOpen(false); }} />
+              <NotifDropdown open={notifOpen} onClose={() => { setNotifOpen(false); }} onSelectPage={setPage} />
             </div>
             <div className="hidden sm:block text-right">
               <p className="text-xs font-semibold text-[#111827] leading-tight">{OWNER_NAME}</p>
@@ -1266,6 +1790,9 @@ export default function App() {
           {page === 'approval' && <ApprovalPage />}
         </div>
       </main>
+
+      {/* Interactive Floating WhatsApp Simulator Widget */}
+      <WhatsAppSimulator />
 
     </div>
   )
